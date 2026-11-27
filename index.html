@@ -266,7 +266,7 @@ const ORG={
   BCE:{name:"Bacillus cereus",short:"B. cereus",type:"Bacterium",genome:"Gram-positive rod",route:"Food-borne",site:"Gut",course:"Acute only",cancer:"None",vax:"No"},
   CPE:{name:"Clostridium perfringens",short:"C. perfringens",type:"Bacterium",genome:"Gram-positive rod",route:"Food-borne",site:"Gut",course:"Acute only",cancer:"None",vax:"No"},
   LIS:{name:"Listeria monocytogenes",short:"Listeria",type:"Bacterium",genome:"Gram-positive rod",route:"Food-borne",site:"Whole body",course:"Acute only",cancer:"None",vax:"No"},
-  CLO:{name:"Clonorchis sinensis",short:"Clonorchis",type:"Fluke",genome:"Flat worm",route:"Food-borne",site:"Liver / bile ducts",course:"Chronic (years)",cancer:"Cholangiocarcinoma",vax:"No"},
+  CLO:{name:"Clonorchis sinensis (Chinese liver fluke)",short:"Clonorchis",type:"Fluke",genome:"Flat worm",route:"Food-borne",site:"Liver / bile ducts",course:"Chronic (years)",cancer:"Cholangiocarcinoma",vax:"No"},
   FAS:{name:"Fasciola hepatica",short:"Fasciola",type:"Fluke",genome:"Flat worm",route:"Food-borne",site:"Liver / bile ducts",course:"Chronic (years)",cancer:"None",vax:"No"},
   SCH:{name:"Schistosoma mansoni / japonicum",short:"Schistosoma",type:"Fluke",genome:"Flat worm",route:"Skin, fresh water",site:"Liver + gut",course:"Chronic (years)",cancer:"None",vax:"No"},
   EGR:{name:"Echinococcus granulosus",short:"E. granulosus",type:"Tapeworm",genome:"Segmented worm",route:"Canine feces (eggs)",site:"Liver",course:"Chronic (years)",cancer:"None",vax:"No"},
@@ -637,7 +637,7 @@ Object.assign(ORG,{
   STR:O("Strongyloides stercoralis","Strongyloides","Roundworm","Round worm","Skin, soil","Gut","Chronic (years)","None","No"),
   TRI:O("Trichuris trichiura (whipworm)","Trichuris","Roundworm","Round worm","Fecal-oral","Colon","Chronic (months)","None","No"),
   TXC:O("Toxocara (dog/cat roundworm)","Toxocara","Roundworm","Round worm","Canine feces (eggs)","Whole body","Chronic (months)","None","No"),
-  FBU:O("Fasciolopsis buski","Fasciolopsis","Fluke","Flat worm","Food-borne","Gut","Chronic (years)","None","No"),
+  FBU:O("Fasciolopsis buski (giant intestinal fluke)","Fasciolopsis","Fluke","Flat worm","Food-borne","Gut","Chronic (years)","None","No"),
   TSA:O("Taenia saginata (beef tapeworm)","T. saginata","Tapeworm","Segmented worm","Food-borne","Gut","Chronic (years)","None","No"),
   TSO:O("Taenia solium (pork tapeworm)","T. solium","Tapeworm","Segmented worm","Fecal-oral","Brain / tissue","Chronic (years)","None","No"),
   DLA:O("Dibothriocephalus latus (fish tapeworm)","D. latus","Tapeworm","Segmented worm","Food-borne","Gut","Chronic (years)","None","No")
@@ -645,7 +645,7 @@ Object.assign(ORG,{
 // fixes to earlier entries for the wider set
 ORG.SHI.site="Colon";ORG.EHEC.site="Colon";
 ["ECO","KPN"].forEach(k=>ORG[k].route="Your own flora");
-Object.assign(ALIASES,{SMU:["mutans","viridans","strep"],PGI:["porphyromonas","gingivalis","prevotella","periodont"],FUS:["fusobacterium","treponema","denticola","vincent","trench mouth"],HSV:["herpes","hsv"],COX:["coxsackie","enterovirus","herpangina","hand foot"],EBV:["epstein","mono","burkitt"],HPV:["papilloma","hpv"],CAN:["candida","thrush","yeast"],LBR:["leishmania","braziliensis","espundia"],MUM:["mumps","parotitis"],ACT:["actinomyces","israelii","lumpy jaw"],CMV:["cytomegalovirus","cmv"],HPY:["helicobacter","pylori"],CBOT:["clostridium","botulism","botulinum"],BAN:["bacillus","anthrax"],CDI:["clostridium","clostridioides","difficile","c diff"],TWH:["whipple","tropheryma"],VPA:["vibrio","parahaemolyticus"],VVU:["vibrio","vulnificus"],AST:["astro"],ADV:["adeno"],SGA:["gallolyticus","bovis","strep"],EPEC:["e coli","epec"],EIEC:["e coli","eiec"],STY:["salmonella","typhi","typhoid"],YEN:["yersinia"],BFR:["bacteroides","fragilis"],EHI:["entamoeba","histolytica","ameba","amoeba"],CRY:["crypto","cryptosporidium"],HOOK:["hookworm","necator","ancylostoma"],STR:["strongyloides"],TRI:["trichuris","whipworm"],TXC:["toxocara","larva migrans"],FBU:["fasciolopsis","buski"],TSA:["taenia","saginata","beef tapeworm"],TSO:["taenia","solium","pork tapeworm","cysticerc"],DLA:["diphyllobothrium","dibothriocephalus","latus","fish tapeworm"]});
+Object.assign(ALIASES,{SMU:["mutans","viridans","strep"],PGI:["porphyromonas","gingivalis","prevotella","periodont"],FUS:["fusobacterium","treponema","denticola","vincent","trench mouth"],HSV:["herpes","hsv"],COX:["coxsackie","enterovirus","herpangina","hand foot"],EBV:["epstein","mono","burkitt"],HPV:["papilloma","hpv"],CAN:["candida","thrush","yeast"],LBR:["leishmania","braziliensis","espundia"],MUM:["mumps","parotitis"],ACT:["actinomyces","israelii","lumpy jaw"],CMV:["cytomegalovirus","cmv"],HPY:["helicobacter","pylori"],CBOT:["clostridium","botulism","botulinum"],BAN:["bacillus","anthrax"],CDI:["clostridium","clostridioides","difficile","c diff"],TWH:["whipple","tropheryma"],VPA:["vibrio","parahaemolyticus"],VVU:["vibrio","vulnificus"],AST:["astro"],ADV:["adeno"],SGA:["gallolyticus","bovis","strep"],EPEC:["e coli","epec"],EIEC:["e coli","eiec"],STY:["salmonella","typhi","typhoid"],YEN:["yersinia"],BFR:["bacteroides","fragilis"],EHI:["entamoeba","histolytica","ameba","amoeba"],CRY:["crypto","cryptosporidium"],HOOK:["hookworm","necator","ancylostoma"],STR:["strongyloides"],TRI:["trichuris","whipworm"],TXC:["toxocara","larva migrans"],FBU:["fasciolopsis","buski","giant intestinal fluke"],TSA:["taenia","saginata","beef tapeworm"],TSO:["taenia","solium","pork tapeworm","cysticerc"],DLA:["diphyllobothrium","dibothriocephalus","latus","fish tapeworm"]});
 GROUP.Fungus="fungus";
 NEAR.genome.push(["dsDNA, enveloped","dsDNA, naked","DNA, enveloped"],["Gram-positive branching rod","Gram-positive rod"],["Ameba","Flagellate","Intracellular protozoan"]);
 NEAR.route.push(["Saliva / close contact","Sex / skin contact"],["Skin, soil","Skin, fresh water"]);
@@ -1008,18 +1008,18 @@ Object.assign(TX,{
 });
 // ---------- Species splits (genera with more than one species in lecture) ----------
 Object.assign(ORG,{
-  SJA:O("Schistosoma japonicum","S. japonicum","Fluke","Flat worm","Skin, fresh water","Liver + gut","Chronic (years)","None","No"),
+  SJA:O("Schistosoma japonicum (blood fluke)","S. japonicum","Fluke","Flat worm","Skin, fresh water","Liver + gut","Chronic (years)","None","No"),
   TCA:O("Toxocara cati (cat roundworm)","T. cati","Roundworm","Round worm","Cat feces (eggs)","Whole body","Chronic (months)","None","No"),
   SSO:O("Shigella sonnei","S. sonnei","Bacterium","Gram-negative rod","Fecal-oral","Colon","Acute only","None","No"),
   SDY:O("Shigella dysenteriae","S. dysenteriae","Bacterium","Gram-negative rod","Fecal-oral","Colon","Acute only","None","No"),
-  FGI:O("Fasciola gigantica","F. gigantica","Fluke","Flat worm","Food-borne","Liver / bile ducts","Chronic (years)","None","No"),
+  FGI:O("Fasciola gigantica (giant liver fluke)","F. gigantica","Fluke","Flat worm","Food-borne","Liver / bile ducts","Chronic (years)","None","No"),
   CCO:O("Campylobacter coli","C. coli","Bacterium","Gram-negative curved rod","Food-borne","Gut","Acute only","None","No")
 });
-Object.assign(ORG.SCH,{name:"Schistosoma mansoni",short:"S. mansoni"});
+Object.assign(ORG.SCH,{name:"Schistosoma mansoni (blood fluke)",short:"S. mansoni"});
 Object.assign(ORG.TXC,{name:"Toxocara canis (dog roundworm)",short:"T. canis"});
 Object.assign(ORG.SHI,{name:"Shigella flexneri",short:"S. flexneri"});
-Object.assign(ORG.FAS,{name:"Fasciola hepatica",short:"F. hepatica"});
-Object.assign(ALIASES,{SJA:["schistosoma","schisto","japonicum","blood fluke"],TCA:["toxocara","cati","cat roundworm","larva migrans"],SSO:["shigella","sonnei"],SDY:["shigella","dysenteriae"],FGI:["fasciola","gigantica","liver fluke"],CCO:["campy","campylobacter","coli"]});
+Object.assign(ORG.FAS,{name:"Fasciola hepatica (sheep liver fluke)",short:"F. hepatica"});
+Object.assign(ALIASES,{SJA:["schistosoma","schisto","japonicum","blood fluke"],TCA:["toxocara","cati","cat roundworm","larva migrans"],SSO:["shigella","sonnei"],SDY:["shigella","dysenteriae"],FGI:["fasciola","gigantica","liver fluke","giant liver fluke"],CCO:["campy","campylobacter","coli"]});
 ALIASES.SCH=["schistosoma","schisto","mansoni","blood fluke"];ALIASES.TXC=["toxocara","canis","dog roundworm","larva migrans"];ALIASES.SHI=["shigella","flexneri"];ALIASES.FAS=["fasciola","hepatica","sheep liver fluke"];
 NEAR.route.push(["Canine feces (eggs)","Cat feces (eggs)"]);
 CASES.push(
