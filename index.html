@@ -128,6 +128,13 @@ table.lbt td{padding:7px 8px;border-bottom:1px solid var(--line);overflow-wrap:a
 table.lbt td:first-child{font:400 18px var(--f-mon);color:var(--muted);width:34px}
 table.lbt tr.me td{background:#16301f}
 .foot{max-width:820px;margin:0 auto;padding:0 16px 32px;font-size:12px;color:var(--muted)}
+.modal{position:fixed;inset:0;z-index:50;background:rgba(5,7,12,.82);display:grid;place-items:center;padding:16px}
+.modal .box{max-width:440px;width:100%}
+.modal h2{font:400 12px/1.6 var(--f-pix);margin:0 0 8px}
+.modal p{font-size:14px;margin:0 0 12px}
+.ptsline{margin-top:6px;font:400 20px var(--f-mon);color:var(--mon)}
+.ptskey{font:400 17px/1.4 var(--f-mon);color:var(--muted);margin:8px 0 0}
+.myrank{margin-top:8px;font-size:14px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -149,7 +156,8 @@ table.lbt tr.me td{background:#16301f}
       <li>The patient starts with <b>6 hearts</b>. Every wrong diagnosis (or asking for the next result without guessing) costs a heart and brings the next clue. At 0 hearts the patient dies.</li>
       <li>Name the bug, then write the order: pick the right <b>treatment</b>. A wrong order costs another heart.</li>
       <li>The tiles under your guesses compare each wrong guess with the real bug: <b>green</b> same, <b>amber</b> close, <b>gray</b> different.</li>
-      <li>Open <b>SCORES</b> and save a nickname to post to the class leaderboard: today's daily patient and an all-time points board.</li>
+      <li><b>Points</b> depend on which result you name the bug on. Each wrong diagnosis or NEXT RESULT counts as a guess.<br>Guess 1 = <b>10</b> · 2 = <b>8</b> · 3 = <b>6</b> · 4 = <b>4</b> · 5 = <b>2</b> · 6 = <b>1</b> · patient dies = <b>0</b>.<br>Wrong treatment orders don't cost points unless the patient dies. The <b>daily patient counts double</b> (up to 20), and only your first try at it counts. Archive replays score nothing.</li>
+      <li><b>Class leaderboard:</b> save a nickname (asked on your first visit, or under <b>SCORES</b>) and every patient posts automatically. SCORES shows the top 10 by total points, plus your own rank.</li>
       <li>Treatments marked <span class="src lec">LECTURE</span> come from your lecture or lab. <span class="src std">STANDARD</span> means your sources didn't name a drug, so the answer is standard first-line care. Check those against the lecture slides.</li>
       <li>Covers every infectious organism in FDN2 weeks 1–7: Oral &amp; Stomach Infections, Intestinal Infections 1–3, Liver Infections &amp; Hepatitis, the food poisoning lecture, and Micro Labs 4 and 5.</li>
       <li><b>Daily patient</b> keeps a streak. <b>Practice</b> deals every case in random order (SHUFFLE redeals) and then replays your misses. <b>Archive</b> replays earlier daily patients.</li>
@@ -165,12 +173,12 @@ table.lbt tr.me td{background:#16301f}
   </section>
 
   <section class="box panel" id="pScores" hidden>
-    <h2>CLASS LEADERBOARD</h2>
+    <h2>CLASS LEADERBOARD · TOP 10</h2>
     <div class="row" style="margin-top:0"><input id="nickIn" class="nick" maxlength="20" autocomplete="nickname" placeholder="Your nickname" aria-label="Nickname"><button class="btn" id="nickSave" type="button">SAVE NAME</button><span class="toast" id="nickMsg" role="status"></span></div>
-    <p class="hint">Once you save a nickname, each patient you finish posts automatically. Honor system: pick a name classmates will recognize.</p>
-    <div class="chips" role="group" aria-label="Leaderboard" style="margin-top:10px"><button class="chip" id="lbt_today" type="button">TODAY'S PATIENT</button><button class="chip" id="lbt_all" type="button">ALL-TIME</button></div>
+    <p class="ptskey">Named on guess 1 = 10 · 2 = 8 · 3 = 6 · 4 = 4 · 5 = 2 · 6 = 1 · patient died = 0. Daily patient counts double.</p>
     <p class="hint" id="lbNote"></p>
     <div id="lb"></div>
+    <div class="myrank" id="myRank"></div>
   </section>
 
   <section class="box panel" id="pArch" hidden>
@@ -1188,37 +1196,55 @@ const LB_ON=!!(CFG.supabaseUrl&&CFG.supabaseAnonKey&&!/YOUR_/.test(CFG.supabaseU
 const LB_BASE=LB_ON?String(CFG.supabaseUrl).replace(/\/+$/,"")+"/rest/v1/":"";
 const lbHeaders=()=>{const k=CFG.supabaseAnonKey,h={apikey:k,"Content-Type":"application/json"};if(!/^sb_/.test(k))h.Authorization="Bearer "+k;return h};
 const nick=()=>store.get("nick","");
+const PTS=[10,8,6,4,2,1];
 function flash(t){const s=el("sync");s.textContent=t;s.hidden=false;clearTimeout(flash.t);flash.t=setTimeout(()=>{s.hidden=true},3500)}
-async function submitScore(){if(!LB_ON)return;if(!nick()){flash("● SET A NICKNAME (SCORES) TO POST");return}
-  const c=S.cur,used=Math.min(S.shown,NCLUE),today=dayNum(new Date());
-  const mode=S.mode==="daily"?(S.day===today?"daily":null):"practice";if(!mode)return;
-  const saved=S.outcome==="saved";
-  const row={nickname:nick(),mode,day:mode==="daily"?S.day:today,case_id:c.id,saved,hearts:saved?Math.max(0,S.hearts):0,clues:Math.max(1,used)};
+function roundInfo(){const used=Math.min(S.shown,NCLUE),today=dayNum(new Date());
+  const mode=S.mode==="daily"?(S.day===today?"daily":null):"practice";
+  const saved=S.outcome==="saved";const pts=saved?PTS[used-1]*(mode==="daily"?2:1):0;return {used,today,mode,saved,pts}}
+async function submitScore(){const r0=roundInfo();if(!LB_ON||!r0.mode)return;if(!nick()){flash("● SET A NICKNAME (SCORES) TO POST");return}
+  const row={nickname:nick(),mode:r0.mode,day:r0.mode==="daily"?S.day:r0.today,case_id:S.cur.id,saved:r0.saved,hearts:r0.saved?Math.max(0,S.hearts):0,clues:Math.max(1,r0.used)};
   try{const r=await fetch(LB_BASE+"scores",{method:"POST",headers:Object.assign(lbHeaders(),{Prefer:"return=minimal"}),body:JSON.stringify(row)});
-    flash(r.ok?"● POSTED TO CLASS BOARD":r.status===409?"● TODAY'S SCORE ALREADY POSTED":"● COULDN'T POST")}catch(e){flash("● COULDN'T POST")}}
+    flash(r.ok?"● POSTED "+r0.pts+" PTS":r.status===409?"● TODAY'S SCORE ALREADY POSTED":"● COULDN'T POST")}catch(e){flash("● COULDN'T POST")}}
+function showPts(){const r0=roundInfo(),box=el("resultBox"),sc=box&&box.querySelector(".score");if(!sc)return;
+  let t;if(!r0.mode)t="Archive replay: no points";
+  else if(!r0.saved)t="0 points (patient died)";
+  else t="+"+r0.pts+" points · named on guess "+r0.used+(r0.mode==="daily"?" · daily ×2":"");
+  if(LB_ON&&r0.mode&&!nick())t+=" · save a nickname under SCORES to post";
+  const d=document.createElement("div");d.className="ptsline";d.textContent=t;sc.insertAdjacentElement("afterend",d)}
 async function lbGet(path){const r=await fetch(LB_BASE+path,{headers:lbHeaders()});if(!r.ok)throw new Error(String(r.status));return r.json()}
-let lbTab="today";
 async function renderScores(){el("nickIn").value=nick();
-  ["today","all"].forEach(k=>el("lbt_"+k).setAttribute("aria-pressed",lbTab===k));
-  const box=el("lb"),note=el("lbNote");box.innerHTML="";
+  const box=el("lb"),note=el("lbNote"),mine=el("myRank");box.innerHTML="";mine.textContent="";
   if(!LB_ON){note.textContent="The class leaderboard isn't connected yet.";return}
   note.textContent="Loading…";
-  try{let head,rows;
-    if(lbTab==="today"){const d=dayNum(new Date());
-      const data=await lbGet("scores?select=nickname,hearts,clues,saved&mode=eq.daily&day=eq."+d+"&order=hearts.desc,clues.asc,created_at.asc&limit=25");
-      head=["#","PLAYER","HEARTS","RESULT"];rows=data.map((r,i)=>[i+1,r.nickname,r.saved?"♥".repeat(r.hearts):"✝",r.saved?"Dx on result "+r.clues+"/6":"Lost"]);
-      note.textContent=rows.length?"Today's daily patient, first try only. Ties go to fewer results, then whoever finished first.":"Nobody has treated today's patient yet."}
-    else{const data=await lbGet("leaderboard?select=nickname,points,saved,played&order=points.desc,saved.desc&limit=25");
-      head=["#","PLAYER","POINTS","SAVED"];rows=data.map((r,i)=>[i+1,r.nickname,r.points,r.saved+"/"+r.played]);
-      note.textContent=rows.length?"Points = hearts left at discharge, added up over every patient (daily + practice).":"No scores yet."}
-    if(!rows.length)return;
-    const me=nick().toLowerCase();
-    box.innerHTML='<div class="gridwrap" style="margin-top:0"><table class="lbt"><thead><tr>'+head.map(h=>"<th>"+h+"</th>").join("")+"</tr></thead><tbody>"+
-      rows.map(r=>"<tr"+(String(r[1]).toLowerCase()===me?' class="me"':"")+">"+r.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join("")+"</tbody></table></div>"}
+  try{const data=await lbGet("leaderboard?select=nickname,points,saved,played&order=points.desc,saved.desc,played.asc&limit=500");
+    if(!data.length){note.textContent="No scores yet. Be the first on the board.";return}
+    note.textContent="Total points over every patient you've finished (daily + practice).";
+    const me=nick().toLowerCase(),top=data.slice(0,10);
+    box.innerHTML='<div class="gridwrap" style="margin-top:0"><table class="lbt"><thead><tr><th>#</th><th>PLAYER</th><th>POINTS</th><th>SAVED</th></tr></thead><tbody>'+
+      top.map((r,i)=>"<tr"+(String(r.nickname).toLowerCase()===me?' class="me"':"")+"><td>"+(i+1)+"</td><td>"+esc(r.nickname)+"</td><td>"+esc(r.points)+"</td><td>"+esc(r.saved+"/"+r.played)+"</td></tr>").join("")+"</tbody></table></div>";
+    if(me){const k=data.findIndex(r=>String(r.nickname).toLowerCase()===me);
+      mine.textContent=k<0?"You haven't posted a score yet.":k>=10?"You: #"+(k+1)+" of "+data.length+" · "+data[k].points+" pts":""}}
   catch(e){note.textContent="Couldn't reach the leaderboard. Try again in a minute."}}
-function saveNick(){const v=el("nickIn").value.trim().replace(/\s+/g," ");const m=el("nickMsg");
-  if(!/^[\p{L}\p{N} ._'-]{2,20}$/u.test(v)){m.textContent="2–20 letters, numbers, spaces";return}
-  store.set("nick",v);m.textContent="SAVED";setTimeout(()=>{m.textContent=""},2000);renderScores()}
+const NICK_RE=/^[\p{L}\p{N} ._'-]{2,20}$/u;
+async function nameTaken(v){if(!LB_ON)return false;try{const d=await lbGet("leaderboard?select=nickname&limit=500");return d.some(r=>String(r.nickname).toLowerCase()===v.toLowerCase())}catch(e){return false}}
+let pendingName="";
+async function trySaveNick(v,msgEl,onDone){v=v.trim().replace(/\s+/g," ");
+  if(!NICK_RE.test(v)){msgEl.textContent="2–20 letters, numbers or spaces";return}
+  if(v.toLowerCase()!==nick().toLowerCase()&&v!==pendingName&&await nameTaken(v)){pendingName=v;msgEl.textContent="That name is already on the board. Save again if it's you; otherwise pick another.";return}
+  pendingName="";store.set("nick",v);msgEl.textContent="SAVED";setTimeout(()=>{msgEl.textContent=""},2000);onDone&&onDone()}
+function saveNick(){trySaveNick(el("nickIn").value,el("nickMsg"),renderScores)}
+function nickModal(){if(nick()||!LB_ON)return;try{if(sessionStorage.getItem("bugdle_skip"))return}catch(e){}
+  const m=document.createElement("div");m.className="modal";m.id="nickModal";m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");m.setAttribute("aria-labelledby","nmTitle");
+  m.innerHTML='<div class="box"><h2 id="nmTitle">WELCOME TO FDN2 BUGDLE</h2><p>Pick a nickname for the class leaderboard. Points: named on guess 1 = 10, 2 = 8, 3 = 6, 4 = 4, 5 = 2, 6 = 1, patient died = 0. The daily patient counts double.</p>'+
+    '<div class="row" style="margin-top:0"><input id="nmIn" class="nick" maxlength="20" autocomplete="nickname" placeholder="Nickname classmates will recognize" aria-label="Nickname"><button class="btn primary" id="nmSave" type="button">START</button></div>'+
+    '<p class="hint" id="nmMsg" role="status" style="min-height:1.2em"></p><button class="btn" id="nmSkip" type="button">PLAY WITHOUT POSTING</button></div>';
+  document.body.appendChild(m);const inp=m.querySelector("#nmIn"),msg=m.querySelector("#nmMsg");
+  const close=()=>{m.remove();el("guess").focus()};
+  m.querySelector("#nmSave").onclick=()=>trySaveNick(inp.value,msg,close);
+  inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();trySaveNick(inp.value,msg,close)}});
+  m.querySelector("#nmSkip").onclick=()=>{try{sessionStorage.setItem("bugdle_skip","1")}catch(e){}close()};
+  m.addEventListener("keydown",e=>{if(e.key==="Escape")m.querySelector("#nmSkip").click()});
+  setTimeout(()=>inp.focus(),50)}
 
 // ---------- State ----------
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -1233,7 +1259,7 @@ function startPractice(list,label){S.mode="practice";S.day=null;S.round=label||"
   const pool=list||CASES.filter(SETS.find(s=>s.k===S.set).f||(()=>true)).map(c=>c.id);
   S.queue=shuffle(pool);S.qi=0;S.missed=[];el("caseCard").hidden=false;el("ward").hidden=false;loadCase()}
 function startDay(n){S.mode="daily";S.day=n;S.queue=[caseForDay(n).id];S.qi=0;S.missed=[];el("caseCard").hidden=false;el("ward").hidden=false;loadCase();
-  const d=store.get("daily",{})[n];if(d){Object.assign(S,{guesses:d.guesses,shown:d.shown,hearts:d.hearts,phase:"done",txWrong:d.txWrong||[],outcome:d.outcome,txOrder:d.txOrder||S.txOrder});renderAll();showResult(true)}}
+  const d=store.get("daily",{})[n];if(d){Object.assign(S,{guesses:d.guesses,shown:d.shown,hearts:d.hearts,phase:"done",txWrong:d.txWrong||[],outcome:d.outcome,txOrder:d.txOrder||S.txOrder});renderAll();showResult(true);showPts()}}
 function loadCase(){S.cur=CASES.find(c=>c.id===S.queue[S.qi]);Object.assign(S,{shown:1,guesses:[],hearts:MAXH,phase:"dx",txWrong:[],outcome:null});
   const t=txFor(S.cur);S.txOrder=shuffle([t.ok,...t.no]);
   el("resultBox").hidden=true;el("txCard").hidden=true;el("guess").value="";el("bedName").textContent="BED "+(2+Math.floor(Math.random()*12));
@@ -1302,7 +1328,7 @@ function finish(){const used=Math.min(S.shown,NCLUE),c=S.cur;
   const dist=store.get("dist",{});const key=S.outcome==="saved"?String(S.hearts):"✝";dist[key]=(dist[key]||0)+1;store.set("dist",dist);S.lastKey=key;
   if(miss)S.missed.push(c.id);
   if(S.mode==="daily"){const d=store.get("daily",{});d[S.day]={guesses:S.guesses,shown:S.shown,hearts:S.hearts,txWrong:S.txWrong,outcome:S.outcome,txOrder:S.txOrder};store.set("daily",d)}
-  submitScore();renderAll();showResult(false)}
+  submitScore();renderAll();showResult(false);showPts()}
 
 // ---------- Result ----------
 function squares(){const a=S.cur.ans;return S.guesses.map(g=>g==="__skip"?"⏭️":FIELDS.map(f=>({hit:"🟩",near:"🟨",miss:"⬛"})[cmp(f,g,a)]).join("")).join("\n")}
@@ -1323,9 +1349,9 @@ function showResult(replay){const c=S.cur,o=ORG[c.ans],t=txFor(c),used=Math.min(
    <div class="txnote"><b>Treatment:</b> ${esc(t.ok)} <span class="src ${t.src==="std"?"std":"lec"}">${t.src==="std"?"STANDARD":"LECTURE"}</span><br>${esc(t.why)}</div>
    <div class="squares" aria-label="Your guess tiles">${squares().replace(/\n/g,"<br>")}</div>
    <div class="row">${S.mode==="practice"?(last?`<button class="btn primary" id="endBtn" type="button">ROUND SUMMARY</button>`:`<button class="btn primary" id="nextBtn" type="button">NEXT PATIENT</button>`):`<button class="btn primary" id="toPractice" type="button">PRACTICE MORE</button>`}
-   <button class="btn" id="shareBtn" type="button">COPY RESULT</button><button class="btn" id="ankiBtn" type="button" title="${esc(c.anki)}">COPY ANKI SEARCH</button><span class="toast" id="toast" role="status"></span></div>`;
+   <button class="btn" id="shareBtn" type="button">COPY RESULT</button><span class="toast" id="toast" role="status"></span></div>`;
   box.hidden=false;
-  el("shareBtn").onclick=()=>copy(shareText());el("ankiBtn").onclick=()=>copy(c.anki);
+  el("shareBtn").onclick=()=>copy(shareText());
   const n=el("nextBtn");if(n)n.onclick=()=>{S.qi++;loadCase();window.scrollTo({top:0,behavior:reduce?"auto":"smooth"})};
   const e=el("endBtn");if(e)e.onclick=endRound;
   const tp=el("toPractice");if(tp)tp.onclick=()=>startPractice();
@@ -1362,10 +1388,9 @@ el("bHelp").onclick=()=>togglePanel("pHelp");
 el("bStats").onclick=()=>{renderStats();togglePanel("pStats")};
 el("bArch").onclick=()=>{renderArchive();togglePanel("pArch")};
 el("bScores").onclick=()=>{togglePanel("pScores");if(!el("pScores").hidden)renderScores()};
-el("lbt_today").onclick=()=>{lbTab="today";renderScores()};
-el("lbt_all").onclick=()=>{lbTab="all";renderScores()};
 el("nickSave").onclick=saveNick;
 el("nickIn").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();saveNick()}});
+nickModal();
 el("guess").addEventListener("input",()=>{sel=0;showSugg()});
 el("guess").addEventListener("focus",showSugg);
 el("guess").addEventListener("blur",()=>setTimeout(()=>el("sugg").hidden=true,120));
