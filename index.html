@@ -88,8 +88,7 @@ td.hit{background:var(--hit)} td.near{background:var(--near)} td.miss{background
 .txopts button:hover:not(:disabled){border-color:var(--amber)}
 .txopts button.bad{border-color:var(--danger);color:var(--muted);text-decoration:line-through;box-shadow:none}
 .txopts button.good{border-color:var(--hit);background:#16301f}
-table.grid tr.gold td{background:var(--gold);color:var(--gold-ink);font-weight:700}
-table.grid tr.gold td.name2{background:var(--gold);color:var(--gold-ink)}
+table.grid tr.gold{outline:3px solid var(--gold);outline-offset:1px}
 .tx.flash{border-color:var(--gold)}
 @media (prefers-reduced-motion:no-preference){.tx.flash{animation:goldpulse 1.3s ease-in-out infinite alternate}@keyframes goldpulse{from{background:var(--panel);box-shadow:4px 4px 0 #07090e}to{background:#5a4a12;box-shadow:0 0 0 3px var(--gold),4px 4px 0 #07090e}}}
 /* result */
