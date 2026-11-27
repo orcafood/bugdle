@@ -1,0 +1,1397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="A diagnose-then-treat bug game for LLU FDN2 microbiology.">
+<title>FDN2 Bugdle</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: night-shift ward. Pixel top bar; ward scene (doctor + speech, patient bed, bedside monitor); case chart (clue aliquots, guess box, tiles); treatment orders; outcome. Single dark retro look on purpose. */
+:root{
+  --bg:#0f121a; --panel:#181d29; --panel2:#1f2534; --ink:#e9edf5; --muted:#8f99ae; --line:#2b3348;
+  --accent:#ff6f61; --accent-soft:#3a2024; --mon:#52f29a; --mon-dim:#1d3b2c; --amber:#ffc94d; --danger:#ff4d5e;
+  --hit:#3fae6a; --near:#d9a43a; --miss:#4b5469; --tile-ink:#ffffff;
+  --f-pix:"Press Start 2P",ui-monospace,monospace; --f-mon:"VT323",ui-monospace,monospace; --f-body:"Inter",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body)}
+canvas.px{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:8;background:var(--panel);border-bottom:2px solid var(--line)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--panel)}
+.topin{max-width:820px;margin:0 auto;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{font:400 clamp(12px,3vw,16px)/1.4 var(--f-pix);margin:0;letter-spacing:.02em}
+h1 span{color:var(--accent)}
+.icons{display:flex;gap:4px;flex-wrap:wrap}
+.ib{font:400 9px/1 var(--f-pix);border:2px solid transparent;background:none;color:var(--ink);padding:8px 8px;cursor:pointer}
+.ib:hover,.ib[aria-pressed="true"]{border-color:var(--line);background:var(--panel2)}
+.wrap{max-width:820px;margin:0 auto;padding-block:16px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
+.box{background:var(--panel);border:2px solid var(--line);box-shadow:4px 4px 0 #07090e;padding:16px;min-width:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip,.btn{font:400 9px/1.2 var(--f-pix);border:2px solid var(--line);background:var(--panel);color:var(--ink);padding:9px 11px;cursor:pointer;box-shadow:2px 2px 0 #07090e}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#1a0d0b}
+.btn:active,.chip:active{transform:translate(2px,2px);box-shadow:none}
+button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+/* ward scene */
+.ward{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:end;background:linear-gradient(var(--panel2) 0 72%,#232a3b 72%);position:relative}
+.doc{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.name{font:400 8px var(--f-pix);color:var(--muted)}
+.speech{grid-column:1/-1;order:-1;background:var(--ink);color:var(--bg);font:500 14px/1.45 var(--f-body);padding:10px 12px;border:2px solid #07090e;position:relative;max-width:520px}
+.speech::after{content:"";position:absolute;left:28px;bottom:-10px;border:8px solid transparent;border-top-color:var(--ink);border-bottom:0}
+.speech b{font-weight:600}
+.bedwrap{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.monitor{background:#05080a;border:3px solid #2e3a33;padding:8px 10px;min-width:170px;font-family:var(--f-mon);color:var(--mon)}
+.monitor .hearts{display:flex;gap:3px;margin-bottom:4px}
+.vit{display:grid;grid-template-columns:auto auto;gap:0 12px;font-size:20px;line-height:1.05}
+.vit span{color:#7fa891;font-size:15px}
+.vit.warn{color:var(--amber)} .vit.crit{color:var(--danger)}
+#ecg{width:150px;height:34px;margin-top:4px}
+.status{font:400 8px var(--f-pix);margin-top:6px;letter-spacing:.04em}
+@media (max-width:620px){.ward{grid-template-columns:1fr 1fr}.monitor{grid-column:1/-1;min-width:0}.bedwrap{align-items:flex-end}}
+/* chart */
+.casehead{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.kick{font:400 8px/1.6 var(--f-pix);color:var(--accent)}
+.casehead h2{font:400 12px/1.5 var(--f-pix);margin:4px 0 0}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{font:400 17px/1 var(--f-mon);padding:3px 8px;background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+ol.clues{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+ol.clues li{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start}
+.num{width:34px;height:30px;display:grid;place-items:center;font:400 9px var(--f-pix);background:var(--accent-soft);color:var(--accent);border:2px solid var(--accent)}
+.clue{min-width:0}
+.lab{font:400 8px/1.6 var(--f-pix);color:var(--muted);text-transform:uppercase}
+li.locked .num{background:var(--panel2);color:var(--muted);border-color:var(--line)}
+li.locked .txt{color:var(--muted);font-style:italic}
+.guessbox{position:relative;margin-top:14px}
+.guessrow{display:flex;gap:8px;flex-wrap:wrap}
+.guessrow input{flex:1 1 220px;min-width:0;font:15px var(--f-body);padding:10px 12px;border:2px solid var(--line);background:#0b0e14;color:var(--ink)}
+.sugg{position:absolute;left:0;right:0;top:50px;background:var(--panel);border:2px solid var(--line);box-shadow:4px 4px 0 #07090e;max-height:280px;overflow:auto;z-index:5}
+.sugg button{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:0;background:none;color:var(--ink);padding:9px 12px;font:14px var(--f-body);cursor:pointer}
+.sugg button:hover,.sugg button.on{background:var(--panel2)}
+.sugg small{color:var(--muted);white-space:nowrap}
+.hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+.gridwrap{overflow-x:auto;margin-top:14px}
+table.grid{border-collapse:separate;border-spacing:4px;width:100%;min-width:660px}
+table.grid th{font:400 7px/1.5 var(--f-pix);color:var(--muted);text-align:center;padding:0 2px}
+table.grid th:first-child{text-align:left}
+table.grid td{padding:7px 6px;text-align:center;font-size:12.5px;line-height:1.25;color:var(--tile-ink);font-weight:500}
+table.grid td.name2{background:var(--panel2);color:var(--ink);text-align:left;font-weight:600}
+td.hit{background:var(--hit)} td.near{background:var(--near)} td.miss{background:var(--miss)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:5px}
+/* treatment */
+.tx h2{font:400 12px/1.5 var(--f-pix);margin:0 0 4px}
+.txopts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:12px}
+.txopts button{text-align:left;font:500 14px/1.4 var(--f-body);border:2px solid var(--line);background:var(--panel2);color:var(--ink);padding:12px;cursor:pointer;box-shadow:3px 3px 0 #07090e}
+.txopts button:hover:not(:disabled){border-color:var(--amber)}
+.txopts button.bad{border-color:var(--danger);color:var(--muted);text-decoration:line-through;box-shadow:none}
+.txopts button.good{border-color:var(--hit);background:#16301f}
+/* result */
+.result{border-color:var(--hit)}
+.result.lost{border-color:var(--danger)}
+.result h3{font:400 13px/1.5 var(--f-pix);margin:0 0 6px}
+.result .score{font-size:13.5px;color:var(--muted)}
+.result ul{margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.txnote{margin-top:10px;padding:10px 12px;background:var(--panel2);border-left:4px solid var(--amber);font-size:14px}
+.src{display:inline-block;font:400 7px/1.4 var(--f-pix);padding:4px 6px;margin-left:6px;vertical-align:2px;border:1px solid currentColor}
+.src.lec{color:var(--mon)} .src.std{color:var(--amber)}
+.squares{font:15px/1.2 ui-monospace,Menlo,monospace;margin-top:10px;letter-spacing:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.toast{font:400 18px var(--f-mon);color:var(--mon)}
+/* panels */
+.panel h2{font:400 12px/1.5 var(--f-pix);margin:0 0 10px}
+.panel li,.panel p{font-size:14px}
+.panel ul{padding-left:18px;margin:6px 0 0;display:flex;flex-direction:column;gap:5px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stat{background:var(--panel2);padding:10px;text-align:center;border:2px solid var(--line)}
+.stat b{display:block;font:400 26px var(--f-mon);color:var(--mon)}
+.stat span{font:400 7px/1.5 var(--f-pix);color:var(--muted)}
+.dist{display:flex;flex-direction:column;gap:4px;margin-top:12px}
+.dist div{display:grid;grid-template-columns:34px 1fr;gap:8px;align-items:center;font:400 16px var(--f-mon)}
+.dist i{display:block;height:18px;background:var(--miss);color:#fff;font-style:normal;text-align:right;padding:0 6px;min-width:24px;font:400 16px/18px var(--f-mon)}
+.dist i.now{background:var(--hit)}
+.arch{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.arch button{text-align:left;border:2px solid var(--line);background:var(--panel2);color:var(--ink);padding:8px 10px;font:13px var(--f-body);cursor:pointer}
+.arch button b{display:block;font:400 8px/1.6 var(--f-pix)}
+.arch .won{border-color:var(--hit)} .arch .lost{border-color:var(--danger)}
+.misslist{margin:8px 0 0;padding-left:18px;font-size:14px}
+.sync{font:400 16px var(--f-mon);color:var(--mon)}
+@media (max-width:480px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:no-preference){li.fresh{animation:pop .35s steps(3)}@keyframes pop{from{opacity:.2}to{opacity:1}}.shake{animation:shk .3s steps(4)}@keyframes shk{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}}
+
+.nick{flex:1 1 200px;min-width:0;font:15px var(--f-body);padding:10px 12px;border:2px solid var(--line);background:#0b0e14;color:var(--ink)}
+table.lbt{border-collapse:collapse;width:100%;margin-top:6px;font-size:14px}
+table.lbt th{font:400 7px/1.5 var(--f-pix);color:var(--muted);text-align:left;padding:6px 8px;border-bottom:2px solid var(--line)}
+table.lbt td{padding:7px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+table.lbt td:first-child{font:400 18px var(--f-mon);color:var(--muted);width:34px}
+table.lbt tr.me td{background:#16301f}
+.foot{max-width:820px;margin:0 auto;padding:0 16px 32px;font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="top"><div class="topin">
+  <h1>FDN2 <span>BUGDLE</span></h1>
+  <div class="icons">
+    <button class="ib" id="bHelp" type="button" aria-pressed="false">HOW TO PLAY</button>
+    <button class="ib" id="bStats" type="button" aria-pressed="false">STATS</button>
+    <button class="ib" id="bArch" type="button" aria-pressed="false">ARCHIVE</button>
+    <button class="ib" id="bScores" type="button" aria-pressed="false">SCORES</button>
+  </div>
+</div></div>
+
+<div class="wrap">
+  <section class="box panel" id="pHelp" hidden>
+    <h2>HOW TO PLAY</h2>
+    <ul>
+      <li>A patient is admitted. Results come back one aliquot at a time, from hardest to most obvious: the chief complaint alone, then history and exposure, then labs, imaging and micro, then the giveaway.</li>
+      <li>The patient starts with <b>6 hearts</b>. Every wrong diagnosis (or asking for the next result without guessing) costs a heart and brings the next clue. At 0 hearts the patient dies.</li>
+      <li>Name the bug, then write the order: pick the right <b>treatment</b>. A wrong order costs another heart.</li>
+      <li>The tiles under your guesses compare each wrong guess with the real bug: <b>green</b> same, <b>amber</b> close, <b>gray</b> different.</li>
+      <li>Open <b>SCORES</b> and save a nickname to post to the class leaderboard: today's daily patient and an all-time points board.</li>
+      <li>Treatments marked <span class="src lec">LECTURE</span> come from your lecture or lab. <span class="src std">STANDARD</span> means your sources didn't name a drug, so the answer is standard first-line care. Check those against the lecture slides.</li>
+      <li>Covers every infectious organism in FDN2 weeks 1–7: Oral &amp; Stomach Infections, Intestinal Infections 1–3, Liver Infections &amp; Hepatitis, the food poisoning lecture, and Micro Labs 4 and 5.</li>
+      <li><b>Daily patient</b> keeps a streak. <b>Practice</b> runs a whole set and then replays your misses. <b>Archive</b> replays earlier daily patients.</li>
+    </ul>
+  </section>
+
+  <section class="box panel" id="pStats" hidden>
+    <h2>STATS</h2>
+    <div class="stats" id="stats"></div>
+    <div class="dist" id="dist"></div>
+    <div id="weak"></div>
+    <div class="row"><button class="btn" id="resetStats" type="button">RESET STATS</button></div>
+  </section>
+
+  <section class="box panel" id="pScores" hidden>
+    <h2>CLASS LEADERBOARD</h2>
+    <div class="row" style="margin-top:0"><input id="nickIn" class="nick" maxlength="20" autocomplete="nickname" placeholder="Your nickname" aria-label="Nickname"><button class="btn" id="nickSave" type="button">SAVE NAME</button><span class="toast" id="nickMsg" role="status"></span></div>
+    <p class="hint">Once you save a nickname, each patient you finish posts automatically. Honor system: pick a name classmates will recognize.</p>
+    <div class="chips" role="group" aria-label="Leaderboard" style="margin-top:10px"><button class="chip" id="lbt_today" type="button">TODAY'S PATIENT</button><button class="chip" id="lbt_all" type="button">ALL-TIME</button></div>
+    <p class="hint" id="lbNote"></p>
+    <div id="lb"></div>
+  </section>
+
+  <section class="box panel" id="pArch" hidden>
+    <h2>ARCHIVE</h2>
+    <p class="hint" style="margin:0 0 10px">Every daily patient so far. Green = discharged, red = lost.</p>
+    <div class="arch" id="arch"></div>
+  </section>
+
+  <div class="bar">
+    <div class="chips" role="group" aria-label="Mode">
+      <button class="chip" id="mDaily" type="button">DAILY PATIENT</button>
+      <button class="chip" id="mPractice" type="button">PRACTICE</button>
+    </div>
+    <div class="chips" role="group" aria-label="Practice set" id="sets"></div>
+    <button class="chip" id="shuffleBtn" type="button" title="Redeal this set in a new random order">⇄ SHUFFLE</button>
+  </div>
+
+  <section class="box ward" id="ward" aria-label="Ward">
+    <div class="speech" id="speech" role="status" aria-live="polite"></div>
+    <div class="doc"><canvas class="px" id="sDoc" aria-hidden="true"></canvas><div class="name">DR. ADAEZE OKAFOR</div></div>
+    <div class="bedwrap"><canvas class="px" id="sBug" aria-hidden="true"></canvas><canvas class="px" id="sBed" aria-label="Patient"></canvas><div class="name" id="bedName">BED 4</div></div>
+    <div class="monitor" aria-label="Patient vitals">
+      <div class="hearts" id="hearts"></div>
+      <div class="vit" id="vit"></div>
+      <canvas id="ecg" width="150" height="34" aria-hidden="true"></canvas>
+      <div class="status" id="status">STABLE</div>
+    </div>
+  </section>
+
+  <section class="box" id="caseCard">
+    <div class="casehead">
+      <div><div class="kick" id="kick">CASE</div><h2 id="phaseTitle">NAME THE BUG</h2></div>
+      <div class="pills"><span class="pill" id="progress"></span><span class="pill" id="cluesPill"></span><span class="sync" id="sync" hidden>● SAVED</span></div>
+    </div>
+    <ol class="clues" id="clues"></ol>
+    <div class="guessbox" id="guessbox">
+      <div class="guessrow">
+        <input id="guess" type="text" autocomplete="off" placeholder="Type an organism or virus…" aria-label="Your diagnosis" aria-autocomplete="list" aria-controls="sugg">
+        <button class="btn primary" id="go" type="button">DIAGNOSE</button>
+        <button class="btn" id="skip" type="button" title="Costs a heart">NEXT RESULT</button>
+      </div>
+      <div class="sugg" id="sugg" role="listbox" hidden></div>
+      <div class="hint">Pick from the list; Enter takes the top match. Each wrong call costs the patient a heart.</div>
+    </div>
+    <div class="gridwrap" id="gridwrap" hidden>
+      <table class="grid"><thead><tr><th>YOUR CALL</th><th>TYPE</th><th>GENOME / GRAM</th><th>HOW YOU GET IT</th><th>MAIN SITE</th><th>COURSE</th><th>CANCER</th><th>VACCINE</th></tr></thead><tbody id="rows"></tbody></table>
+      <div class="legend"><span><i style="background:var(--hit)"></i>Same</span><span><i style="background:var(--near)"></i>Close</span><span><i style="background:var(--miss)"></i>Different</span></div>
+    </div>
+  </section>
+
+  <section class="box tx" id="txCard" hidden>
+    <div class="kick">ORDERS</div>
+    <h2 id="txTitle">TREAT IT</h2>
+    <p class="hint" style="margin:0">Pick the treatment. A wrong order costs a heart.</p>
+    <div class="txopts" id="txopts"></div>
+  </section>
+
+  <section class="box result" id="resultBox" hidden></section>
+</div>
+
+<script src="config.js"></script>
+<script>
+(function(){
+// ---------- Organisms (tile attributes) ----------
+const L48="tag:#FDN2GI_Lectures::48_Liver_Infections_Hepatitis::Lean", L38="tag:#FDN2GI_Lectures::38_Intestinal_Infections_2::Lean", L44="tag:#FDN2GI_Lectures::44_Intestinal_Parasites::Lean";
+const ORG={
+  HAV:{name:"Hepatitis A virus (HAV)",short:"HAV",type:"Virus",genome:"+ssRNA, naked",route:"Fecal-oral",site:"Liver",course:"Acute only",cancer:"None",vax:"Yes"},
+  HBV:{name:"Hepatitis B virus (HBV)",short:"HBV",type:"Virus",genome:"DNA, enveloped",route:"Blood / sex / birth",site:"Liver",course:"Can go chronic",cancer:"HCC",vax:"Yes"},
+  HCV:{name:"Hepatitis C virus (HCV)",short:"HCV",type:"Virus",genome:"+ssRNA, enveloped",route:"Blood / sex / birth",site:"Liver",course:"Can go chronic",cancer:"HCC",vax:"No"},
+  HDV:{name:"Hepatitis D virus (HDV)",short:"HDV",type:"Virus",genome:"−ssRNA, defective",route:"Blood / sex / birth",site:"Liver",course:"Can go chronic",cancer:"HCC",vax:"Yes (HBV vaccine)"},
+  HEV:{name:"Hepatitis E virus (HEV)",short:"HEV",type:"Virus",genome:"+ssRNA, naked",route:"Fecal-oral",site:"Liver",course:"Acute only",cancer:"None",vax:"Not in US"},
+  YFV:{name:"Yellow fever virus",short:"Yellow fever",type:"Virus",genome:"+ssRNA, enveloped",route:"Insect bite",site:"Whole body",course:"Acute only",cancer:"None",vax:"Yes"},
+  NOR:{name:"Norovirus",short:"Norovirus",type:"Virus",genome:"+ssRNA, naked",route:"Fecal-oral",site:"Gut",course:"Acute only",cancer:"None",vax:"No"},
+  ROT:{name:"Rotavirus",short:"Rotavirus",type:"Virus",genome:"dsRNA, naked",route:"Fecal-oral",site:"Gut",course:"Acute only",cancer:"None",vax:"Yes"},
+  ECO:{name:"Escherichia coli (gut flora, abscess)",short:"E. coli",type:"Bacterium",genome:"Gram-negative rod",route:"Your own gut flora",site:"Liver / bile ducts",course:"Acute only",cancer:"None",vax:"No"},
+  KPN:{name:"Klebsiella pneumoniae",short:"K. pneumoniae",type:"Bacterium",genome:"Gram-negative rod",route:"Your own gut flora",site:"Liver / bile ducts",course:"Acute only",cancer:"None",vax:"No"},
+  EHEC:{name:"E. coli O157:H7 (EHEC)",short:"EHEC",type:"Bacterium",genome:"Gram-negative rod",route:"Food-borne",site:"Gut",course:"Acute only",cancer:"None",vax:"No"},
+  ETEC:{name:"Enterotoxigenic E. coli (ETEC)",short:"ETEC",type:"Bacterium",genome:"Gram-negative rod",route:"Fecal-oral",site:"Gut",course:"Acute only",cancer:"None",vax:"No"},
+  NTS:{name:"Salmonella (nontyphoidal)",short:"Salmonella",type:"Bacterium",genome:"Gram-negative rod",route:"Food-borne",site:"Gut",course:"Acute only",cancer:"None",vax:"No"},
+  SHI:{name:"Shigella",short:"Shigella",type:"Bacterium",genome:"Gram-negative rod",route:"Fecal-oral",site:"Gut",course:"Acute only",cancer:"None",vax:"No"},
+  VCH:{name:"Vibrio cholerae",short:"V. cholerae",type:"Bacterium",genome:"Gram-negative curved rod",route:"Fecal-oral",site:"Gut",course:"Acute only",cancer:"None",vax:"Yes"},
+  CAM:{name:"Campylobacter jejuni",short:"Campylobacter",type:"Bacterium",genome:"Gram-negative curved rod",route:"Food-borne",site:"Gut",course:"Acute only",cancer:"None",vax:"No"},
+  SAU:{name:"Staphylococcus aureus (food poisoning)",short:"S. aureus",type:"Bacterium",genome:"Gram-positive cocci",route:"Food-borne",site:"Gut",course:"Acute only",cancer:"None",vax:"No"},
+  BCE:{name:"Bacillus cereus",short:"B. cereus",type:"Bacterium",genome:"Gram-positive rod",route:"Food-borne",site:"Gut",course:"Acute only",cancer:"None",vax:"No"},
+  CPE:{name:"Clostridium perfringens",short:"C. perfringens",type:"Bacterium",genome:"Gram-positive rod",route:"Food-borne",site:"Gut",course:"Acute only",cancer:"None",vax:"No"},
+  LIS:{name:"Listeria monocytogenes",short:"Listeria",type:"Bacterium",genome:"Gram-positive rod",route:"Food-borne",site:"Whole body",course:"Acute only",cancer:"None",vax:"No"},
+  CLO:{name:"Clonorchis sinensis",short:"Clonorchis",type:"Fluke",genome:"Flat worm",route:"Food-borne",site:"Liver / bile ducts",course:"Chronic (years)",cancer:"Cholangiocarcinoma",vax:"No"},
+  FAS:{name:"Fasciola hepatica",short:"Fasciola",type:"Fluke",genome:"Flat worm",route:"Food-borne",site:"Liver / bile ducts",course:"Chronic (years)",cancer:"None",vax:"No"},
+  SCH:{name:"Schistosoma mansoni / japonicum",short:"Schistosoma",type:"Fluke",genome:"Flat worm",route:"Skin, fresh water",site:"Liver + gut",course:"Chronic (years)",cancer:"None",vax:"No"},
+  EGR:{name:"Echinococcus granulosus",short:"E. granulosus",type:"Tapeworm",genome:"Segmented worm",route:"Canine feces (eggs)",site:"Liver",course:"Chronic (years)",cancer:"None",vax:"No"},
+  EMU:{name:"Echinococcus multilocularis",short:"E. multilocularis",type:"Tapeworm",genome:"Segmented worm",route:"Canine feces (eggs)",site:"Liver",course:"Chronic (years)",cancer:"None",vax:"No"},
+  ASC:{name:"Ascaris lumbricoides",short:"Ascaris",type:"Roundworm",genome:"Round worm",route:"Fecal-oral",site:"Gut",course:"Chronic (months)",cancer:"None",vax:"No"},
+  ENT:{name:"Enterobius vermicularis (pinworm)",short:"Enterobius",type:"Roundworm",genome:"Round worm",route:"Fecal-oral",site:"Gut",course:"Chronic (months)",cancer:"None",vax:"No"},
+  LDO:{name:"Leishmania donovani",short:"L. donovani",type:"Protozoan",genome:"Flagellate",route:"Insect bite",site:"Whole body",course:"Chronic (months)",cancer:"None",vax:"No"},
+  GIA:{name:"Giardia",short:"Giardia",type:"Protozoan",genome:"Flagellate",route:"Fecal-oral",site:"Gut",course:"Can go chronic",cancer:"None",vax:"No"},
+  TOX:{name:"Toxoplasma gondii",short:"Toxoplasma",type:"Protozoan",genome:"Intracellular protozoan",route:"Food-borne",site:"Whole body",course:"Can go chronic",cancer:"None",vax:"No"}
+};
+const ALIASES={HAV:["hep a","hepatitis a"],HBV:["hep b","hepatitis b"],HCV:["hep c","hepatitis c"],HDV:["hep d","hepatitis d","delta"],HEV:["hep e","hepatitis e"],YFV:["yellow fever","flavivirus"],NOR:["norwalk"],ECO:["e coli","escherichia"],EHEC:["e coli","o157","stec","shiga"],ETEC:["e coli","traveler"],NTS:["salmonella"],SHI:["shigella"],VCH:["vibrio","cholera"],CAM:["campy","campylobacter"],SAU:["staph","staphylococcus"],BCE:["bacillus"],CPE:["clostridium","perfringens"],LIS:["listeria"],KPN:["klebsiella"],CLO:["clonorchis","chinese liver fluke"],FAS:["fasciola","sheep liver fluke"],SCH:["schistosoma","schisto","mansoni","japonicum","blood fluke"],EGR:["echinococcus","hydatid","dog tapeworm"],EMU:["echinococcus","alveolar"],ASC:["ascaris","roundworm"],ENT:["pinworm","enterobius"],LDO:["leishmania","kala-azar","kala azar"],GIA:["giardia","lamblia","intestinalis"],TOX:["toxoplasma","toxo"]};
+const GROUP={Virus:"microbe",Bacterium:"microbe",Fluke:"helminth",Tapeworm:"helminth",Roundworm:"helminth",Protozoan:"protozoan"};
+const NEAR={
+  genome:[["+ssRNA, naked","+ssRNA, enveloped","dsRNA, naked"],["Gram-negative rod","Gram-negative curved rod"],["Gram-positive rod","Gram-positive cocci"],["Flat worm","Segmented worm","Round worm"],["Flagellate","Intracellular protozoan"]],
+  route:[["Food-borne","Fecal-oral"]],
+  site:[["Liver","Liver / bile ducts","Liver + gut"],["Gut","Liver + gut"]],
+  course:[["Chronic (years)","Chronic (months)","Can go chronic"]],
+  cancer:[["HCC","Cholangiocarcinoma"]],
+  vax:[["Yes","Yes (HBV vaccine)"],["No","Not in US"]]
+};
+const FIELDS=["type","genome","route","site","course","cancer","vax"];
+
+// ---------- Cases (6 clues each, vague → giveaway). set: liver | lab4 | lab5 | food ----------
+const C=(id,ans,set,anki,clues,learn)=>({id,ans,set,anki,clues,learn});
+const CASES=[
+ C("hav","HAV","liver",L48,[
+  ["Chief complaint","Twenty adults from the same town come in over a few days with fever, malaise and nausea."],
+  ["History","All ate at the same restaurant 3–4 weeks ago, where the salsa had raw green onions. Several now have jaundice, dark urine and clay-colored stools; the oldest are sickest."],
+  ["Labs","ALT 1,850 and AST 1,400 (AST:ALT below 1). Conjugated bilirubin is high."],
+  ["The virus","A naked +ssRNA picornavirus that survives a long time in the environment."],
+  ["Diagnosis","The test is an IgM antibody that disappears by about 6 months."],
+  ["Classic hook","Never becomes chronic. Prevented by an inactivated vaccine, or immune globulin after exposure."]],
+  ["Restaurant outbreak 2–4 weeks after raw produce or shellfish = hepatitis A.","Diagnose with anti-HAV IgM; acute only, never chronic.","\"Vowels and bowels\": A and E are fecal-oral and nonenveloped."]),
+ C("hbv1","HBV","liver",L48,[
+  ["Chief complaint","A 24-year-old man comes in with a week of fatigue and achy joints."],
+  ["History","He had unprotected sex with a new partner about 3 months ago. Now he has RUQ pain, jaundice and a rash."],
+  ["Mechanism","The rash and arthritis come from immune complexes. Extra surface-antigen particles act as decoys that soak up antibody."],
+  ["The virus","The virus is enveloped and partly double-stranded, and it copies itself through reverse transcriptase."],
+  ["Serology","His serology: HBsAg positive, HBeAg positive, IgM anti-core positive, anti-surface negative."],
+  ["Classic hook","It's the only DNA hepatitis virus. Up to 90% of babies infected at birth become chronic carriers."]],
+  ["Acute HBV = HBsAg + IgM anti-HBc (HBeAg = high infectivity).","Arthritis, rash, vasculitis, glomerulonephritis come from HBsAg immune complexes.","Only DNA hepatitis virus; uses reverse transcriptase."]),
+ C("hbv2","HBV","lab4",L48,[
+  ["Chief complaint","A nurse comes in for follow-up 2 months after an episode of jaundice."],
+  ["History","She's unvaccinated and had a needlestick 4 months ago from a patient who was jaundiced. She now feels much better."],
+  ["Risk","Her chance of infection from that needlestick was about 1 in 3. For the same stick, HCV is about 1 in 30 and HIV 1 in 300."],
+  ["Serology","Surface antigen negative and anti-surface negative. Only IgM anti-core is positive."],
+  ["Interpretation","She is in the window period, so she is clearing the infection. Antigen and antibody are hidden in immune complexes."],
+  ["Classic hook","Immune globulin after the stick is about 75% effective. The vaccine is recombinant surface antigen made in yeast."]],
+  ["Window period = HBsAg and anti-HBs both negative, IgM anti-HBc positive → she's resolving.","Needlestick risk if unvaccinated: HBV 1/3 · HCV 1/30 · HIV 1/300.","Vaccinated = anti-HBs only; resolved = anti-HBs + anti-HBc."]),
+ C("hcv","HCV","liver",L48,[
+  ["Chief complaint","A 55-year-old man comes in because an insurance physical found a mildly elevated ALT."],
+  ["History","He feels fine and has never been jaundiced. He injected drugs in his 20s, and old records show the same mild elevation going back years."],
+  ["Antibody problem","His antibody test is positive, but IgM and IgG appear together, so it can't separate acute, chronic and resolved infection."],
+  ["Diagnosis","Current infection is confirmed by RT-PCR for viral RNA, and the genotype guides treatment."],
+  ["The virus","An enveloped +ssRNA flavivirus that mutates so fast there is no vaccine."],
+  ["Classic hook","The most common cause of cirrhosis and HCC in the United States."]],
+  ["HCV antibody can't time the infection; use RT-PCR for RNA.","No vaccine (high mutation rate); usually goes chronic.","US: HCV leads for cirrhosis/HCC. Worldwide: HBV."]),
+ C("hdv","HDV","lab4",L48,[
+  ["Chief complaint","A 45-year-old man is brought in because he's been confused and his belly is swelling."],
+  ["History","He has been a stable HBsAg-positive carrier for years, with a history of drug use and many sexual partners. Now he is jaundiced and irritable."],
+  ["Course","It's a severe acute flare in a carrier who had been stable."],
+  ["The agent","A defective virus that borrows the other virus's surface antigen for its envelope."],
+  ["Genome","The only negative-sense RNA hepatitis virus. It makes a single protein, the delta antigen."],
+  ["Classic hook","Superinfection goes chronic about 80% of the time. The HBV vaccine prevents it."]],
+  ["Superinfection (HDV on top of chronic HBV) → 80% chronic, severe flares.","Coinfection (both at once) → usually resolves.","HDV causes ~40% of fulminant hepatitis."]),
+ C("hdv2","HDV","liver",L48,[
+  ["Chief complaint","A 30-year-old man comes in with 5 days of fatigue, nausea and loss of appetite."],
+  ["History","He injects drugs and caught two viruses from the same shared needle at the same time. It looks exactly like acute HBV infection."],
+  ["Course","Recovery with immunity is the usual outcome. Chronic infection is rare."],
+  ["Risk","Fulminant liver failure is more likely (about 3–4%) than with HBV alone."],
+  ["Lab","Total antibody to the delta antigen is positive, confirmed by RT-PCR."],
+  ["Classic hook","Coinfection, not superinfection. It only replicates when HBsAg is present."]],
+  ["Coinfection (HBV + HDV together) = usually self-limited, ~90% recover.","Superinfection on chronic HBV = 80% chronic. Prevent both with the HBV vaccine."]),
+ C("hev","HEV","liver",L48,[
+  ["Chief complaint","A 28-year-old woman in her third trimester comes in with fever, nausea and yellowing eyes."],
+  ["History","After monsoon flooding, dozens of people in her town have the same illness. It's traced to contaminated drinking water."],
+  ["Course","She progresses to fulminant liver failure."],
+  ["The virus","The virus is naked +ssRNA. It is acute only in healthy people."],
+  ["Diagnosis","US tests have high false-positive and false-negative rates, so a positive IgM needs a confirmatory test."],
+  ["Classic hook","A vaccine exists in China but not in the US."]],
+  ["Waterborne hepatitis that turns fulminant in pregnancy = HEV.","Fecal-oral, nonenveloped, acute only (\"vowels and bowels\")."]),
+ C("yfv","YFV","liver",L48,[
+  ["Chief complaint","A 34-year-old man comes in with high fever, headache and back pain."],
+  ["History","He's unvaccinated and just got back from rural South America with many mosquito bites. The fever eased, then returned with jaundice, bleeding, black vomit and very little urine."],
+  ["Labs","AST is higher than ALT, the opposite of viral hepatitis, because the damage goes beyond the liver."],
+  ["The virus","The virus is an enveloped +ssRNA flavivirus."],
+  ["Diagnosis","Diagnosis is by RT-PCR within 10 days. IgM can be confused by vaccination."],
+  ["Classic hook","A live attenuated vaccine whose certificate is valid for life."]],
+  ["Jaundice + black vomit + mosquito exposure = yellow fever.","AST > ALT (multi-organ) vs AST:ALT < 1 in viral hepatitis.","Live attenuated vaccine."]),
+ C("eco","ECO","liver",L48,[
+  ["Chief complaint","A 72-year-old woman comes in with a day of fever and shaking chills."],
+  ["History","She has known gallstones. Now she is jaundiced, with RUQ pain."],
+  ["Imaging","Ultrasound shows a stone blocking a dilated common bile duct."],
+  ["Route","The bacteria reached the duct by climbing up from the duodenum."],
+  ["Culture","Blood cultures grow a lactose-fermenting gram-negative rod, the most common one in the gut."],
+  ["Classic hook","One of the two bacteria named in lecture for cholangitis and pyogenic liver abscess, and not the one with the thick capsule."]],
+  ["Cholangitis triad: fever, jaundice, RUQ pain; bacteria ascend from the duodenum.","Key bacteria: E. coli and K. pneumoniae (named in lecture, gray in the notes)."]),
+ C("kpn","KPN","liver",L48,[
+  ["Chief complaint","A 60-year-old man comes in with a week of fever and shaking chills."],
+  ["History","He has diabetes. Now he has RUQ pain and a tender, enlarged liver, without jaundice."],
+  ["Imaging","CT shows a single fluid-filled cavity in the right lobe."],
+  ["Setting","It's a pyogenic liver abscess. In developed countries, the biliary tract is the usual route."],
+  ["Culture","The aspirate grows gram-negative rods that form very mucoid, lactose-fermenting colonies (a thick capsule)."],
+  ["Classic hook","Named in lecture alongside E. coli as the key liver-abscess bacteria. It's the encapsulated one."]],
+  ["Pyogenic abscess: fever, chills, RUQ pain; polymicrobial but especially E. coli + K. pneumoniae.","Routes: biliary (most common), portal vein, hepatic artery, direct spread, trauma."]),
+ C("clo","CLO","liver",L48,[
+  ["Chief complaint","A 68-year-old man comes in with months of tiredness and indigestion."],
+  ["History","He grew up in southern China eating raw, pickled freshwater fish and had no symptoms for decades. Now he has RUQ pain."],
+  ["Labs","ALT and AST are normal. Eosinophilia was found years ago."],
+  ["Route","The larvae excysted in the duodenum and climbed the bile duct through the ampulla of Vater."],
+  ["Diagnosis","Eggs are found in stool or bile. There is no serology and no protective immunity, so the worm burden builds with age."],
+  ["Classic hook","Chronic bile-duct irritation leads to cholangiocarcinoma. Treat with praziquantel."]],
+  ["Raw freshwater fish → Clonorchis → cholangiocarcinoma.","Climbs the bile duct; liver enzymes usually normal."]),
+ C("fas","FAS","lab4",L48,[
+  ["Chief complaint","A 45-year-old woman comes in with months of fever and poor appetite."],
+  ["History","She's from Nepal and is a strict vegetarian who eats no fish. Over six months she has had RUQ pain, intermittent jaundice and vomiting."],
+  ["Labs","Marked eosinophilia. MRI shows two elongated liver lesions about 5 × 2 cm."],
+  ["Procedure","ERCP removes flat, leaf-shaped worms about 3 cm long from the common bile duct."],
+  ["Route","The larvae crossed the gut wall and peritoneum, then burrowed through the liver to reach the large bile ducts."],
+  ["Classic hook","Caught by eating raw watercress or other water plants. Treat with triclabendazole. Serology exists."]],
+  ["Water plants (watercress) → Fasciola (F. hepatica ~3 cm; F. gigantica up to 7.5 cm, tropical); raw fish → Clonorchis.","Fasciola migrates through the liver (eosinophilia), then lives in the large ducts."]),
+ C("sch","SCH","liver",L48,[
+  ["Chief complaint","A 30-year-old man comes in after vomiting blood."],
+  ["History","He grew up farming beside freshwater irrigation canals in Egypt. His liver and spleen are massively enlarged, and endoscopy shows esophageal varices."],
+  ["Biopsy","Granulomas form around eggs trapped in the portal tracts, with periportal fibrosis."],
+  ["Mechanism","Blocked portal-vein branches cause intrahepatic portal hypertension."],
+  ["Micro","The eggs carry a large lateral spine."],
+  ["Classic hook","Larvae got in by burrowing through the skin in fresh water where infected snails live."]],
+  ["Eggs (lateral spine) in portal tracts → granulomas, periportal fibrosis → hepatosplenomegaly.","Skin penetration in fresh water; intrahepatic portal hypertension."]),
+ C("egr","EGR","lab4",L48,[
+  ["Chief complaint","A 29-year-old woman comes in with a dull ache under her right ribs."],
+  ["History","She was raised in rural Bangladesh on a farm with livestock and working dogs. She had no symptoms for years; now she has nausea, vomiting and an enlarged liver."],
+  ["Imaging","CT shows a large cyst in the right lobe with smaller cysts inside it."],
+  ["Cyst contents","The cyst contains daughter cysts and protoscolices, called \"hydatid sand\"."],
+  ["Danger","Spilling the cyst during surgery can trigger anaphylaxis."],
+  ["Classic hook","Humans are dead-end intermediate hosts. The adult, with just 3 segments, lives in the dog. Treat with albendazole plus drainage or surgery."]],
+  ["Eggs from dog feces → hydatid cyst (right lobe, daughter cysts, protoscolices).","Rupture → anaphylaxis. Dog = definitive host; human/sheep = intermediate."]),
+ C("emu","EMU","liver",L48,[
+  ["Chief complaint","A 50-year-old man comes in with months of fatigue and weight loss."],
+  ["History","He's a trapper in Alaska who skins foxes and handles coyotes. He now has RUQ discomfort."],
+  ["Imaging","Imaging shows an infiltrating liver mass with no capsule, easily mistaken for cancer."],
+  ["Behavior","The larval mass buds outward, invades nearby tissue and can spread to other organs."],
+  ["Name","The disease is called alveolar (multilocular) hydatid disease."],
+  ["Classic hook","A cousin of the dog tapeworm, also caught by swallowing eggs from canine feces."]],
+  ["Fox/coyote eggs → alveolar hydatid disease that acts like a cancer.","Unencapsulated, buds outward, usually symptomatic (unlike the silent E. granulosus cyst)."]),
+ C("ldo","LDO","lab4",L48,[
+  ["Chief complaint","An 11-year-old boy is brought in with weeks of on-and-off fever."],
+  ["History","He spent 3 weeks in Brazil 6 weeks ago and got many insect bites. He's pale, with diarrhea and poor appetite."],
+  ["Exam and labs","He has a massively enlarged liver and spleen, low blood counts, and a fever that spikes 2–3 times a day."],
+  ["Marrow","Macrophages in the bone-marrow aspirate are packed with small oval bodies."],
+  ["Life cycle","Those bodies are amastigotes. The flagellated, infective form (the promastigote) develops in the sandfly."],
+  ["Classic hook","Kala-azar (visceral leishmaniasis), treated with amphotericin B."]],
+  ["Sandfly + hepatosplenomegaly + pancytopenia = visceral leishmaniasis.","Amastigotes in macrophages (human); promastigotes in the sandfly."]),
+ // ---- Week 7: Micro Lab 5 (GI Infections) ----
+ C("nts","NTS","lab5",L38,[
+  ["Chief complaint","An 8-year-old boy is brought in with 3 days of fever and diarrhea."],
+  ["History","He got a new aquarium 4 days ago, and the seller threw in two small turtles for free. He's vomiting, the diarrhea is watery, and now his mother has the same illness."],
+  ["Gram stain and MacConkey","Stool grows a gram-negative rod with colorless (non-lactose-fermenting) colonies on MacConkey."],
+  ["Hektoen and TSI","Black colonies on Hektoen agar, and the TSI slant turns black (H₂S). On the motility plate it swims away from the streak line."],
+  ["Risk factors","Sickle cell disease would set him up for invasive disease. His mother's acid-lowering medicine (an antacid or PPI) let a small dose infect her."],
+  ["Classic hook","Nontyphoidal strains: the top bacterial cause of US foodborne outbreaks, from eggs, poultry, raw milk and pet turtles."]],
+  ["Non-lactose fermenter, H₂S+, motile = Salmonella (ShYPS; Shigella is H₂S− and nonmotile).","Sickle cell → invasive disease (>80% of sickle cell osteomyelitis). Less stomach acid lowers the infectious dose.","Uncomplicated nontyphoidal illness: no antibiotics."]),
+ C("ent","ENT","lab5",L44,[
+  ["Chief complaint","A 6-year-old girl is brought in because she's irritable and not sleeping well."],
+  ["History","For more than a week she has been scratching around her anus, worse at night."],
+  ["Mechanism","The itching comes from adult females crawling out at night to lay their eggs on the perianal skin."],
+  ["Diagnosis","The easiest test: press clear tape to the perianal skin first thing in the morning, before bathing, and look for eggs."],
+  ["Micro","The eggs are flattened on one side."],
+  ["Classic hook","She re-infects herself by scratching and putting her fingers in her mouth (egg ingestion). The whole household is often treated."]],
+  ["Night-time perianal itching in a child = pinworm.","Tape test in the morning; females lay eggs on the perianal skin at night.","Spread by swallowing eggs (hand to mouth)."]),
+ C("rot","ROT","lab5","\"rotavirus\"",[
+  ["Chief complaint","A 7-month-old boy is brought to the ED with fewer wet diapers than usual."],
+  ["History","He goes to daycare. He had 4 days of vomiting and fever, then watery diarrhea, and he's now dehydrated."],
+  ["Test","A stool lateral-flow card shows a line at both S and C. Stool is used because the virus reaches about 10¹⁰ particles per gram."],
+  ["Mechanism","Two mechanisms: a viral toxin that drives secretion, and destruction of the absorptive cells on the villi."],
+  ["The virus","The virus is a naked, double-stranded RNA virus."],
+  ["Classic hook","It's preventable with an oral vaccine given in infancy."]],
+  ["Infant with vomiting, then watery diarrhea = rotavirus; diagnose by stool antigen.","Naked dsRNA virus; prevented by the oral infant vaccine."]),
+ C("vch","VCH","lab5",L38,[
+  ["Chief complaint","A 35-year-old man comes to the ED with dizziness and muscle cramps."],
+  ["History","Two days ago he got back from 3 weeks in Bangladesh in late summer, and he takes omeprazole for reflux. He has sudden, profuse watery diarrhea with a fishy smell, and vomiting."],
+  ["Gram stain and oxidase","Stool grows a curved, oxidase-positive gram-negative rod."],
+  ["Culture","It forms yellow colonies on TCBS agar."],
+  ["Mechanism","Its toxin locks the Gs protein on. cAMP rises and the gut pours out chloride and water."],
+  ["Classic hook","The most important treatment is fluid and electrolyte replacement. Low stomach acid from his PPI lowered the dose he needed."]],
+  ["Rice-water, fishy diarrhea after travel + oxidase+ curved rod + yellow on TCBS = Vibrio cholerae.","Toxin → Gs stuck on → ↑cAMP → secretory diarrhea. Treat with rehydration."]),
+ C("asc","ASC","lab5",L44,[
+  ["Chief complaint","A 6-year-old girl is brought in for belly pain and vomiting."],
+  ["History","She recently moved from Haiti. She has had 3 weeks of nausea and poor appetite, no bowel movement for 3 days, and a tender, swollen abdomen."],
+  ["Labs and imaging","Eosinophils are 15%, and the X-ray shows an intestinal obstruction."],
+  ["Life cycle","After the eggs are swallowed, larvae hatch, enter the blood, pass through the liver to the lungs, get coughed up and swallowed, then mature in the small intestine."],
+  ["Why eosinophils","The eosinophilia comes from larvae migrating through tissue, especially the lungs."],
+  ["Classic hook","After mebendazole she passes many large roundworms."]],
+  ["Swallowed eggs → hepatotracheal migration (liver → lungs → swallowed) → adult in the small bowel.","Heavy burden → obstruction. Eosinophilia from tissue migration."]),
+ C("etec","ETEC","lab5",L38,[
+  ["Chief complaint","A 20-year-old man comes in with 3 days of diarrhea."],
+  ["History","He came back from spring break in Mexico 4 days ago. He has a low-grade fever and cramps, and the diarrhea is watery, with no blood."],
+  ["MacConkey and EMB","It forms pink colonies on MacConkey (lactose fermenter) and a metallic green sheen on EMB."],
+  ["TSI","On TSI it gives a yellow slant and yellow butt, with the agar broken apart by gas."],
+  ["Virulence","It has two kinds of virulence factors: colonization factors (fimbriae) and enterotoxins (heat-labile and heat-stable)."],
+  ["Classic hook","The classic cause of traveler's diarrhea. Name the organism and its pathotype."]],
+  ["Traveler's watery diarrhea + green-sheen lactose fermenter = ETEC.","Virulence: fimbriae (colonization factors) + LT/ST enterotoxins."]),
+ C("sch2","SCH","lab5",L44,[
+  ["Chief complaint","A 35-year-old man comes in with two weeks of abdominal pain."],
+  ["History","He recently moved from the United Arab Emirates. He also has bloody diarrhea."],
+  ["Micro","A concentrated stool O&P shows large eggs with a prominent lateral spine."],
+  ["Life cycle","Freshwater snails release the infective stage; adult worms live in the mesenteric veins."],
+  ["Infective stage","The infective stage is the cercaria, which burrows through the skin in fresh water."],
+  ["Classic hook","The same parasite causes periportal fibrosis and hepatosplenomegaly when its eggs lodge in the liver."]],
+  ["Lateral-spined egg = S. mansoni. Infective stage = cercariae through skin.","Gut: bloody diarrhea. Liver: periportal fibrosis, intrahepatic portal hypertension."]),
+ C("bce","BCE","lab5","\"Bacillus cereus\"",[
+  ["Chief complaint","Sixteen people who ate at the same restaurant come in with cramps and diarrhea."],
+  ["History","They all had the salad bar about 12 hours earlier, and public health traces it to contaminated vegetable sprouts. The illness lasts about 24 hours."],
+  ["Timing","That onset is longer than a classic intoxication, like S. aureus at 1–6 hours."],
+  ["Mechanism","The bacteria make their toxin after they reach the gut, which is why onset takes half a day."],
+  ["Gram stain","Gram stain shows large, spore-forming gram-positive rods."],
+  ["Classic hook","A soil and plant bacillus with a diarrheal form and a vomiting form."]],
+  ["Diarrheal B. cereus: toxin made in the gut → ~8–16 h onset, ~24 h illness.","Contrast S. aureus: preformed toxin → vomiting in 1–6 h."]),
+ C("shi","SHI","lab5",L38,[
+  ["Chief complaint","A 4-year-old girl is brought in with fever and vomiting."],
+  ["History","She goes to daycare in San Francisco. No travel, no new foods, nobody sick at home. She has about 10 small, painful, bloody, mucus-flecked stools a day."],
+  ["MacConkey and Hektoen","It forms colorless (non-lactose) colonies on MacConkey, and green, see-through colonies on Hektoen with no black."],
+  ["TSI and motility","On TSI: red slant, yellow butt, no H₂S. Growth stays on the streak line (nonmotile)."],
+  ["HUS risk","Her chance of hemolytic uremic syndrome is low."],
+  ["Classic hook","About a quarter of US cases of its genus. It causes dysentery, unlike the more common, milder US species."]],
+  ["Dysentery + non-lactose, H₂S−, nonmotile = Shigella; S. flexneri (~25% US) causes dysentery, S. sonnei (>75% US) is mild and watery, S. dysenteriae is the most severe (HUS).","Bloody diarrhea in kids (developed world): Shigella, Salmonella, Campylobacter, EHEC."]),
+ C("gia","GIA","lab5",L44,[
+  ["Chief complaint","A 28-year-old woman comes in with 2 weeks of bloating and diarrhea."],
+  ["History","She went hiking in the Colorado Rockies 3 weeks ago. She has cramps and lots of gas, and the stools are fatty and foul-smelling."],
+  ["Stool","The greasy stool comes from malabsorption in the small intestine."],
+  ["Micro","The O&P shows a pear-shaped flagellate with two nuclei."],
+  ["Prevention","She could have prevented it by boiling or filtering stream water."],
+  ["Classic hook","The cysts survive in cold mountain streams."]],
+  ["Hiker + fatty, foul diarrhea + flatulence = Giardia.","Pear-shaped, two-nucleus flagellate; prevent by treating water."]),
+ C("cam","CAM","lab5",L38,[
+  ["Chief complaint","A 20-year-old man comes in with a week of loose stools."],
+  ["History","He ate undercooked chicken at a barbecue. Now he has crampy pain around the navel; the stool is watery with no blood."],
+  ["Gram stain","Gram stain shows curved, comma- or S-shaped gram-negative rods."],
+  ["Culture","It grows only in a sealed pouch with 5% O₂ and 10% CO₂, at 42 °C (microaerophilic)."],
+  ["Sequelae","Two risks in the weeks ahead: ascending paralysis (antibodies cross-react with nerve gangliosides) and reactive arthritis."],
+  ["Classic hook","The infection most often linked to Guillain-Barré syndrome. Sources: poultry, raw milk, puppies."]],
+  ["Microaerophilic, 42 °C, curved GN rod = Campylobacter.","Sequelae: Guillain-Barré (anti-ganglioside) and reactive arthritis."]),
+ // ---- Week 7: food poisoning lecture (Sharip) ----
+ C("ehec","EHEC","food",L38,[
+  ["Chief complaint","Several children are brought in with severe belly cramps."],
+  ["History","Three to four days ago they ate undercooked hamburgers, and one had a raw sprout salad. Now they have bloody diarrhea."],
+  ["Complication","A week later one child has anemia with fragmented red cells, low platelets and kidney failure."],
+  ["Plates","The isolate is pink on regular MacConkey (lactose fermenter) but colorless on sorbitol MacConkey."],
+  ["Treatment rule","Avoid antibiotics: they can trigger the SOS response, so the phage releases more Shiga toxin."],
+  ["Classic hook","Serotype O157:H7, the number one cause of kidney failure in children."]],
+  ["Bloody diarrhea after undercooked beef/sprouts → HUS = EHEC O157:H7.","Sorbitol-negative; no antibiotics (SOS response → more Shiga toxin)."]),
+ C("nor","NOR","food","\"norovirus\"",[
+  ["Chief complaint","A 25-year-old man comes in with vomiting and diarrhea."],
+  ["History","It started 2 days into a 3-day Caribbean cruise, and many other passengers are sick too. The vomit isn't bloody, the diarrhea is watery, and his mucous membranes are dry."],
+  ["Course","It starts 1–2 days after exposure and lasts 1–3 days."],
+  ["Hardiness","It resists many cleaning agents, lasts on surfaces and is highly infectious."],
+  ["Epidemiology","It's the most common cause of foodborne disease outbreaks in the US."],
+  ["Classic hook","Spread by infected food handlers, raw produce and contaminated water."]],
+  ["Cruise ship vomiting and diarrhea = norovirus.","Most common cause of US foodborne outbreaks; hardy on surfaces."]),
+ C("sau","SAU","food","\"Staphylococcus aureus\"",[
+  ["Chief complaint","Several picnic guests come to the ED with sudden, severe nausea and vomiting."],
+  ["History","They ate potato salad and egg salad that sat out in the heat for hours."],
+  ["Timing","It started only 1–6 hours after the meal."],
+  ["Signs","No fever. It's over in 24–48 hours."],
+  ["Mechanism","The toxin was already made in the food (preformed)."],
+  ["Gram stain","Gram stain shows gram-positive cocci in clusters. It's also linked to cream pastries and poorly refrigerated meat."]],
+  ["Vomiting 1–6 h after salads/pastries, no fever = S. aureus preformed toxin.","Fastest onset of the food poisonings."]),
+ C("cpe","CPE","food","\"Clostridium perfringens\"",[
+  ["Chief complaint","Dozens of people who went to the same event come in with intense belly cramps."],
+  ["History","The event was a catered banquet of roast meat and poultry kept warm for hours, and the cramps began overnight. They have watery diarrhea."],
+  ["Timing","It started 4–24 hours after the meal and lasts 1–3 days."],
+  ["Epidemiology","It causes about 6% of US foodborne outbreaks, second among bacteria after Salmonella."],
+  ["Gram stain","It's an anaerobic, spore-forming gram-positive rod."],
+  ["Classic hook","It's the classic cafeteria and catered-event food poisoning."]],
+  ["Catered meat/poultry + cramps and watery diarrhea in 4–24 h = C. perfringens."]),
+ C("lis","LIS","food","\"Listeria\"",[
+  ["Chief complaint","A 29-year-old woman comes in with fever and body aches."],
+  ["History","She's 28 weeks pregnant and often eats deli meat and soft cheese. She also has nausea and diarrhea."],
+  ["Twist","The organism keeps growing in her refrigerator."],
+  ["Risk","It can cause premature delivery or stillbirth. In the elderly, it causes meningitis."],
+  ["Timing","Onset is 9–48 hours, with a variable course."],
+  ["Classic hook","A gram-positive rod from raw milk, cheese and ready-to-eat deli meat."]],
+  ["Deli meat/soft cheese + pregnancy = Listeria; grows in the fridge.","Risk: stillbirth/prematurity; meningitis in the elderly."]),
+ C("tox","TOX","food","\"Toxoplasma\"",[
+  ["Chief complaint","A 40-year-old man comes in with a week of fever and fatigue."],
+  ["History","He has HIV/AIDS, eats undercooked meat and cleans the cat litter box. His lymph nodes are swollen."],
+  ["Timing","Incubation and course are both variable."],
+  ["Risk","Causes severe disease in pregnancy and in people with HIV/AIDS."],
+  ["Source","It comes from undercooked meat or contaminated water. Cats can also spread it."],
+  ["Classic hook","It's an intracellular protozoan, not a bacterium."]],
+  ["Undercooked meat or cats + lymphadenopathy, flu-like illness = Toxoplasma.","Severe in pregnancy and HIV/AIDS."])
+];
+
+// ---------- Treatments: ok = correct order, no = wrong orders, src "lec" = named in lecture/lab, "std" = standard first-line (not named in Bo's sources) ----------
+const T=(ok,no,why,src)=>({ok,no,why,src});
+const TX={
+  HAV:T("Supportive care: rest, fluids, no alcohol or liver-toxic drugs",["Tenofovir","Interferon-α","Ciprofloxacin"],"Hepatitis A is acute only and has no antiviral. Close contacts get the vaccine or immune globulin (lecture).","lec"),
+  HBV:T("Supportive care and monitoring; most adults clear it",["Start lifelong tenofovir today","Ribavirin","List for liver transplant"],"About 90% of adults clear acute HBV in 1–3 months (lecture). Antivirals such as tenofovir or entecavir are for chronic or severe disease.","lec"),
+  HCV:T("Direct-acting antivirals chosen by genotype",["Start the HCV vaccine series","No treatment: it clears on its own","Albendazole"],"The lecture says genotype guides treatment. The drugs themselves (for example sofosbuvir-based combinations) weren't named; they cure most patients.","std"),
+  HDV:T("ICU care and urgent liver-transplant evaluation",["Oral rehydration and discharge","HBV vaccine booster now","Praziquantel"],"Ascites, jaundice and confusion mean liver failure. The HBV vaccine only prevents HDV before infection.","std"),
+  HEV:T("ICU supportive care and transplant evaluation; no antiviral in pregnancy",["Ribavirin","Ciprofloxacin","Albendazole"],"Fulminant HEV in pregnancy is managed supportively. Ribavirin is contraindicated in pregnancy.","std"),
+  YFV:T("Supportive care (there is no antiviral)",["Chloroquine","Doxycycline","Oseltamivir"],"Treatment is supportive. Prevention is the live attenuated vaccine (lecture).","std"),
+  NOR:T("Oral or IV fluids",["Azithromycin","Metronidazole","Ciprofloxacin plus loperamide"],"Self-limited in 1–3 days; dehydration is the threat. In the lecture case the patient got a liter of saline.","lec"),
+  ROT:T("Rehydration (oral rehydration solution or IV fluids)",["Amoxicillin","Oseltamivir","Metronidazole"],"Viral and self-limited; the danger is dehydration. Prevention is the oral infant vaccine (lab).","std"),
+  ECO:T("Drain the bile duct (ERCP) plus IV antibiotics",["Antibiotics alone, no drainage","Praziquantel","Surgery alone, no antibiotics"],"An infected, blocked duct needs decompression, with antibiotics covering gut gram-negatives.","std"),
+  KPN:T("Drain the abscess plus IV antibiotics",["Albendazole","Antiviral therapy","Watch and wait"],"Pyogenic abscesses need drainage plus antibiotics against gram-negatives and anaerobes.","std"),
+  EHEC:T("Supportive care; no antibiotics",["Ciprofloxacin","Loperamide","TMP-SMX"],"Antibiotics can trigger the SOS response, so the phage releases more Shiga toxin and HUS risk rises (lecture).","lec"),
+  ETEC:T("Oral rehydration; it usually resolves on its own",["IV vancomycin","Praziquantel","Metronidazole"],"Fluids first. An antibiotic such as azithromycin only shortens moderate to severe traveler's diarrhea.","std"),
+  NTS:T("Fluids only; no antibiotics for uncomplicated illness",["Ciprofloxacin for the whole household","Metronidazole","Vancomycin"],"The lecture table says uncomplicated nontyphoidal illness gets no antibiotics. Invasive disease (as in sickle cell) is treated.","lec"),
+  SHI:T("Fluids plus an antibiotic such as azithromycin",["Fluids only: antibiotics cause HUS","Metronidazole","Albendazole"],"Antibiotics shorten illness and shedding, which matters in daycares. The antibiotics-cause-HUS warning is for EHEC, not Shigella.","std"),
+  VCH:T("Aggressive fluid and electrolyte replacement (oral rehydration or IV)",["Loperamide","Metronidazole","Just stop the omeprazole"],"The lab asks for the most important treatment: replacing fluid and electrolytes. Antibiotics are secondary.","lec"),
+  CAM:T("Fluids; azithromycin if severe",["IVIG now","Metronidazole","Albendazole"],"Most cases resolve on their own. Watch for Guillain-Barré and reactive arthritis in the following weeks.","std"),
+  SAU:T("Supportive care (fluids, antiemetics); antibiotics won't help",["Vancomycin","Cefazolin","Nafcillin"],"The toxin is preformed in the food, and it's over in 24–48 hours (lecture).","lec"),
+  BCE:T("Supportive care; it resolves in about a day",["Vancomycin","Ciprofloxacin","Metronidazole"],"Toxin-mediated and self-limited.","std"),
+  CPE:T("Supportive care with fluids",["Penicillin","Metronidazole","Hyperbaric oxygen"],"Self-limited in 1–3 days (lecture table). Hyperbaric oxygen belongs to gas gangrene, not food poisoning.","std"),
+  LIS:T("IV ampicillin (often with gentamicin)",["Ceftriaxone alone","Supportive care only","Ciprofloxacin"],"Cephalosporins don't cover Listeria. Pregnancy makes treatment urgent because of the risk to the fetus.","std"),
+  TOX:T("Pyrimethamine plus sulfadiazine (with leucovorin)",["Fluconazole","Metronidazole","Albendazole"],"Standard therapy for toxoplasmosis in HIV/AIDS.","std"),
+  CLO:T("Praziquantel",["Triclabendazole","Mebendazole","Amphotericin B"],"Praziquantel treats Clonorchis (lecture).","lec"),
+  FAS:T("Triclabendazole",["Praziquantel","Metronidazole","Mebendazole"],"Fasciola is the fluke treated with triclabendazole (lecture), not praziquantel.","lec"),
+  SCH:T("Praziquantel",["Triclabendazole","Mebendazole","Metronidazole"],"Praziquantel is the standard schistosomiasis drug.","std"),
+  EGR:T("Albendazole plus drainage (PAIR) or careful surgery",["Simple needle drainage alone","Praziquantel alone","Leave it: the cyst is harmless"],"Albendazole; PAIR for cysts over 5 cm; surgery for cysts over 10 cm or ruptured. Spilling the cyst risks anaphylaxis (lecture).","lec"),
+  EMU:T("Surgical resection plus albendazole",["PAIR drainage","Praziquantel alone","Chemotherapy"],"The invasive alveolar mass needs surgery plus albendazole (lecture).","lec"),
+  ASC:T("Mebendazole (or albendazole)",["Praziquantel","Metronidazole","Triclabendazole"],"In the lab case, mebendazole made her pass the worms.","lec"),
+  ENT:T("Albendazole or mebendazole, and treat the household",["Praziquantel","Metronidazole","Steroid cream only"],"Re-infection by hand-to-mouth is common, so the whole household is treated.","std"),
+  LDO:T("Amphotericin B (liposomal)",["Chloroquine","Metronidazole","Albendazole"],"Visceral leishmaniasis is treated with amphotericin B (lecture).","lec"),
+  GIA:T("Metronidazole (or tinidazole)",["Vancomycin","Ciprofloxacin","Praziquantel"],"Standard Giardia therapy. Prevention is boiling or filtering water (lab).","std")
+};
+// Case-specific orders where one organism has two different clinical pictures
+const TXCASE={
+  hbv2:T("Supportive care and monitoring; she's clearing it",["Start lifelong tenofovir today","Give the HBV vaccine now","Interferon-α"],"The window period means she's resolving. The vaccine is for prevention, not active infection (lecture).","lec"),
+  hdv2:T("Supportive care; most patients recover",["Liver transplant now","Praziquantel","Ceftriaxone"],"Coinfection is usually self-limited, with about 90% recovering (lecture).","lec")
+};
+
+// ---------- FDN2 weeks 1–7 additions: Oral & Stomach (GIL-41), Intestinal Infections 1–3 (GIL-51, -58, -63) ----------
+const L28="tag:#FDN2GI_Lectures::28_Oral_Stomach_Infections::Lean";
+const O=(name,short,type,genome,route,site,course,cancer,vax)=>({name,short,type,genome,route,site,course,cancer,vax});
+Object.assign(ORG,{
+  SMU:O("Viridans streptococci (S. mutans)","S. mutans","Bacterium","Gram-positive cocci","Your own flora","Mouth / face","Chronic (years)","None","No"),
+  PGI:O("Porphyromonas gingivalis (periodontitis)","P. gingivalis","Bacterium","Gram-negative rod","Your own flora","Mouth / face","Chronic (years)","None","No"),
+  FUS:O("Fusobacterium (with Treponema denticola)","Fusobacterium","Bacterium","Gram-negative rod","Your own flora","Mouth / face","Acute only","Colorectal cancer","No"),
+  HSV:O("Herpes simplex virus 1 (HSV-1)","HSV-1","Virus","dsDNA, enveloped","Saliva / close contact","Mouth / face","Latent, recurs","None","No"),
+  COX:O("Coxsackie A virus","Coxsackie A","Virus","+ssRNA, naked","Saliva / close contact","Mouth / face","Acute only","None","No"),
+  EBV:O("Epstein-Barr virus (EBV)","EBV","Virus","dsDNA, enveloped","Saliva / close contact","Mouth / face","Latent, recurs","Burkitt lymphoma","No"),
+  HPV:O("Human papillomavirus (HPV)","HPV","Virus","dsDNA, naked","Sex / skin contact","Mouth / face","Can go chronic","Oropharyngeal SCC","Yes"),
+  CAN:O("Candida albicans","Candida","Fungus","Yeast","Your own flora","Mouth / face","Acute only","None","No"),
+  LBR:O("Leishmania braziliensis","L. braziliensis","Protozoan","Flagellate","Insect bite","Mouth / face","Chronic (months)","None","No"),
+  MUM:O("Mumps virus","Mumps","Virus","−ssRNA, enveloped","Saliva / close contact","Mouth / face","Acute only","None","Yes"),
+  ACT:O("Actinomyces israelii","Actinomyces","Bacterium","Gram-positive branching rod","Your own flora","Mouth / face","Chronic (months)","None","No"),
+  CMV:O("Cytomegalovirus (CMV)","CMV","Virus","dsDNA, enveloped","Saliva / close contact","Gut","Latent, recurs","None","No"),
+  HPY:O("Helicobacter pylori","H. pylori","Bacterium","Gram-negative curved rod","Fecal-oral","Stomach","Chronic (years)","Gastric cancer / MALT","No"),
+  CBOT:O("Clostridium botulinum","C. botulinum","Bacterium","Gram-positive rod","Food-borne","Nerves","Acute only","None","No"),
+  BAN:O("Bacillus anthracis","B. anthracis","Bacterium","Gram-positive rod","Food-borne","Gut","Acute only","None","Yes"),
+  CDI:O("Clostridioides difficile","C. difficile","Bacterium","Gram-positive rod","Fecal-oral","Colon","Acute only","None","No"),
+  TWH:O("Tropheryma whipplei","T. whipplei","Bacterium","Gram-positive rod","Fecal-oral","Gut","Chronic (months)","None","No"),
+  VPA:O("Vibrio parahaemolyticus","V. parahaemolyticus","Bacterium","Gram-negative curved rod","Food-borne","Gut","Acute only","None","No"),
+  VVU:O("Vibrio vulnificus","V. vulnificus","Bacterium","Gram-negative curved rod","Food-borne","Whole body","Acute only","None","No"),
+  AST:O("Astrovirus","Astrovirus","Virus","+ssRNA, naked","Fecal-oral","Gut","Acute only","None","No"),
+  ADV:O("Adenovirus types 40–42","Adenovirus","Virus","dsDNA, naked","Fecal-oral","Gut","Acute only","None","No"),
+  SGA:O("Streptococcus gallolyticus (bovis group)","S. gallolyticus","Bacterium","Gram-positive cocci","Your own flora","Whole body","Acute only","Colorectal cancer","No"),
+  EPEC:O("Enteropathogenic E. coli (EPEC)","EPEC","Bacterium","Gram-negative rod","Fecal-oral","Gut","Can go chronic","None","No"),
+  EIEC:O("Enteroinvasive E. coli (EIEC)","EIEC","Bacterium","Gram-negative rod","Fecal-oral","Colon","Acute only","None","No"),
+  STY:O("Salmonella Typhi","S. Typhi","Bacterium","Gram-negative rod","Fecal-oral","Whole body","Can go chronic","Gallbladder cancer","Yes"),
+  YEN:O("Yersinia enterocolitica","Yersinia","Bacterium","Gram-negative rod","Food-borne","Gut","Acute only","None","No"),
+  BFR:O("Bacteroides fragilis","B. fragilis","Bacterium","Gram-negative rod","Your own flora","Gut","Acute only","Colorectal cancer","No"),
+  EHI:O("Entamoeba histolytica","E. histolytica","Protozoan","Ameba","Fecal-oral","Colon","Can go chronic","None","No"),
+  CRY:O("Cryptosporidium parvum","Cryptosporidium","Protozoan","Intracellular protozoan","Fecal-oral","Gut","Can go chronic","None","No"),
+  HOOK:O("Hookworms (Necator, Ancylostoma)","Hookworm","Roundworm","Round worm","Skin, soil","Gut","Chronic (months)","None","No"),
+  STR:O("Strongyloides stercoralis","Strongyloides","Roundworm","Round worm","Skin, soil","Gut","Chronic (years)","None","No"),
+  TRI:O("Trichuris trichiura (whipworm)","Trichuris","Roundworm","Round worm","Fecal-oral","Colon","Chronic (months)","None","No"),
+  TXC:O("Toxocara (dog/cat roundworm)","Toxocara","Roundworm","Round worm","Canine feces (eggs)","Whole body","Chronic (months)","None","No"),
+  FBU:O("Fasciolopsis buski","Fasciolopsis","Fluke","Flat worm","Food-borne","Gut","Chronic (years)","None","No"),
+  TSA:O("Taenia saginata (beef tapeworm)","T. saginata","Tapeworm","Segmented worm","Food-borne","Gut","Chronic (years)","None","No"),
+  TSO:O("Taenia solium (pork tapeworm)","T. solium","Tapeworm","Segmented worm","Fecal-oral","Brain / tissue","Chronic (years)","None","No"),
+  DLA:O("Dibothriocephalus latus (fish tapeworm)","D. latus","Tapeworm","Segmented worm","Food-borne","Gut","Chronic (years)","None","No")
+});
+// fixes to earlier entries for the wider set
+ORG.SHI.site="Colon";ORG.EHEC.site="Colon";
+["ECO","KPN"].forEach(k=>ORG[k].route="Your own flora");
+Object.assign(ALIASES,{SMU:["mutans","viridans","strep"],PGI:["porphyromonas","gingivalis","prevotella","periodont"],FUS:["fusobacterium","treponema","denticola","vincent","trench mouth"],HSV:["herpes","hsv"],COX:["coxsackie","enterovirus","herpangina","hand foot"],EBV:["epstein","mono","burkitt"],HPV:["papilloma","hpv"],CAN:["candida","thrush","yeast"],LBR:["leishmania","braziliensis","espundia"],MUM:["mumps","parotitis"],ACT:["actinomyces","israelii","lumpy jaw"],CMV:["cytomegalovirus","cmv"],HPY:["helicobacter","pylori"],CBOT:["clostridium","botulism","botulinum"],BAN:["bacillus","anthrax"],CDI:["clostridium","clostridioides","difficile","c diff"],TWH:["whipple","tropheryma"],VPA:["vibrio","parahaemolyticus"],VVU:["vibrio","vulnificus"],AST:["astro"],ADV:["adeno"],SGA:["gallolyticus","bovis","strep"],EPEC:["e coli","epec"],EIEC:["e coli","eiec"],STY:["salmonella","typhi","typhoid"],YEN:["yersinia"],BFR:["bacteroides","fragilis"],EHI:["entamoeba","histolytica","ameba","amoeba"],CRY:["crypto","cryptosporidium"],HOOK:["hookworm","necator","ancylostoma"],STR:["strongyloides"],TRI:["trichuris","whipworm"],TXC:["toxocara","larva migrans"],FBU:["fasciolopsis","buski"],TSA:["taenia","saginata","beef tapeworm"],TSO:["taenia","solium","pork tapeworm","cysticerc"],DLA:["diphyllobothrium","dibothriocephalus","latus","fish tapeworm"]});
+GROUP.Fungus="fungus";
+NEAR.genome.push(["dsDNA, enveloped","dsDNA, naked","DNA, enveloped"],["Gram-positive branching rod","Gram-positive rod"],["Ameba","Flagellate","Intracellular protozoan"]);
+NEAR.route.push(["Saliva / close contact","Sex / skin contact"],["Skin, soil","Skin, fresh water"]);
+NEAR.site.push(["Gut","Colon","Stomach"],["Mouth / face","Stomach"],["Whole body","Brain / tissue","Nerves"]);
+NEAR.course.push(["Latent, recurs","Can go chronic","Chronic (years)","Chronic (months)"]);
+const MORE=[
+ // ---- Oral & Stomach Infections (Watts) ----
+ C("smu","SMU","oral",L28,[
+  ["Chief complaint","A 10-year-old boy is brought in with tooth pain when he eats sweets."],
+  ["History","He rarely brushes and sips soda all day. He has heavy plaque and three brown, decayed teeth."],
+  ["Mechanism","It turns sucrose into sticky dextran to cling to enamel, and its fermentation makes lactic acid that dissolves hydroxyapatite."],
+  ["Lab","The lab finds alpha-hemolytic, optochin-resistant gram-positive cocci in chains. Catalase negative."],
+  ["Complication","After dental work, the same group can seed damaged heart valves (endocarditis)."],
+  ["Classic hook","It's one of the streptococci that attach to teeth first and drive dental caries."]],
+  ["Caries = S. mutans: dextran for adhesion, fermentation → lactic acid → enamel loss.","Viridans strep: α-hemolytic, optochin-resistant (S. pneumoniae is sensitive)."]),
+ C("pgi","PGI","oral",L28,[
+  ["Chief complaint","A 55-year-old man comes in because his gums bleed when he brushes."],
+  ["History","He smokes and has poor oral hygiene. His gums are receding, his teeth are loose and he has bad breath."],
+  ["Exam","Deep pockets and bone loss around the teeth. It started years ago as gum inflammation that bled easily."],
+  ["Micro","Plaque under the gum line grows a black-pigmented gram-negative anaerobe."],
+  ["Partners","It works in a consortium with Tannerella forsythia and Treponema denticola."],
+  ["Classic hook","The periodontitis pathogen named for the gums."]],
+  ["Gingivitis → periodontitis (bone loss); P. gingivalis + T. forsythia + T. denticola.","Gingivitis: chlorhexidine rinse. Periodontitis: debridement + antibiotics."]),
+ C("fus","FUS","oral",L28,[
+  ["Chief complaint","A 21-year-old man comes in with sudden, very painful gums."],
+  ["History","It's finals week: he's smoking, stressed and barely sleeping. His gums bleed, his breath is foul and he has a fever."],
+  ["Exam","Exam shows punched-out ulcers on the gum papillae with a gray pseudomembrane."],
+  ["Smear","A smear shows slender, spindle-shaped gram-negative anaerobes mixed with spirochetes (Treponema denticola)."],
+  ["Name","The condition is necrotizing ulcerative gingivitis, also called trench mouth or Vincent's angina."],
+  ["Classic hook","The spindle-shaped anaerobe with potent LPS, also found in abdominal abscesses and linked to colorectal cancer."]],
+  ["NUG = Fusobacterium + Treponema denticola.","Treat with chlorhexidine rinses + amoxicillin and metronidazole."]),
+ C("hsv","HSV","oral",L28,[
+  ["Chief complaint","A 2-year-old girl is brought in with a high fever, refusing to eat or drink."],
+  ["History","She has painful vesicles and ulcers across her gums, tongue and lips. The gums are swollen and bleed."],
+  ["Key detail","The gums are involved, which separates it from the coxsackie rashes."],
+  ["The virus","An enveloped dsDNA virus that goes latent in the trigeminal ganglion and later returns as cold sores."],
+  ["Related","On a nurse's finger it causes herpetic whitlow; in AIDS it causes punched-out \"volcano\" esophageal ulcers with Cowdry A inclusions."],
+  ["Classic hook","The diagnosis is primary gingivostomatitis."]],
+  ["Primary HSV-1 = gingivostomatitis (gums involved); latent in the trigeminal ganglion.","Treat with acyclovir, valacyclovir or famciclovir."]),
+ C("cox","COX","oral",L28,[
+  ["Chief complaint","A 4-year-old boy is brought in with fever and refusing to eat."],
+  ["History","He goes to daycare, and it's late summer. The fever started suddenly, along with a sore throat."],
+  ["Exam","Exam shows small gray-white vesicles on the soft palate and tonsillar pillars that ulcerate. The gums are spared."],
+  ["Outbreak","Classmates have vesicles on their palms and soles (hand-foot-and-mouth disease)."],
+  ["The virus","The virus is a naked +ssRNA picornavirus (an enterovirus)."],
+  ["Classic hook","The diagnosis is herpangina."]],
+  ["Herpangina and HFMD (A16) = coxsackie A; the gums are spared.","Treatment is supportive (ibuprofen, fluids)."]),
+ C("ebv","EBV","oral",L28,[
+  ["Chief complaint","A 38-year-old man comes in because of strange patches on his tongue."],
+  ["History","He has untreated HIV. The patches are painless, white and corrugated, along the sides of his tongue."],
+  ["Key detail","Unlike thrush, the patches can't be scraped off."],
+  ["The virus","It enters B cells through CD21 and stays latent in memory B cells."],
+  ["Related","In children in malarial Africa, it drives a fast jaw tumor with a c-myc translocation."],
+  ["Classic hook","The lesion is oral hairy leukoplakia."]],
+  ["OHL (lateral tongue, won't scrape off) = EBV in HIV.","EBV enters via CD21; Burkitt lymphoma with malaria."]),
+ C("hpv","HPV","oral",L28,[
+  ["Chief complaint","A 52-year-old man comes in with a lump on the side of his neck."],
+  ["History","It's painless. He doesn't smoke or drink and has had many lifetime oral-sex partners. Exam finds a mass on one tonsil."],
+  ["Biopsy","Biopsy shows squamous cell carcinoma that stains strongly for p16."],
+  ["Mechanism","One viral protein (E6) inactivates p53; another (E7) inactivates Rb."],
+  ["Types","High-risk 16 and 18 cause cancer; low-risk 6 and 11 cause benign papillomas and warts."],
+  ["Classic hook","A cancer that a vaccine can prevent."]],
+  ["HPV 16/18: E6 → p53, E7 → Rb; p16+ oropharyngeal SCC.","Low-risk 6/11 → papillomas and warts."]),
+ C("can","CAN","oral",L28,[
+  ["Chief complaint","A 36-year-old woman comes in with a sore mouth and food tasting off."],
+  ["History","She just finished antibiotics for a respiratory infection. She has white plaques on her tongue with red mucosa underneath."],
+  ["Key detail","The plaques scrape off."],
+  ["Micro","A KOH prep shows budding yeast with pseudohyphae. It stains purple on a Gram stain."],
+  ["Risk","If her CD4 count were below 200, it could spread to her esophagus."],
+  ["Classic hook","The diagnosis is oral thrush."]],
+  ["Thrush scrapes off (OHL doesn't); budding yeast + pseudohyphae.","Mild: clotrimazole troches or miconazole. Moderate–severe: oral fluconazole."]),
+ C("lbr","LBR","oral",L28,[
+  ["Chief complaint","A 30-year-old man comes in with a constantly stuffy nose and nosebleeds."],
+  ["History","He worked in the South American rainforest, where a skin ulcer healed years ago. His nasal septum and palate are slowly eroding."],
+  ["Exam","Exam shows destructive, disfiguring lesions of the nose and mouth."],
+  ["Diagnosis","Biopsy shows amastigotes; culture grows flagellated promastigotes."],
+  ["Spread","It spreads by sandfly bites. Mucosal spread happens in under 10% of cases."],
+  ["Classic hook","It's the New World Leishmania behind mucocutaneous disease."]],
+  ["Mucocutaneous leishmaniasis = L. braziliensis (sandfly).","Treat with sodium stibogluconate (+ pentoxifylline), amphotericin B or miltefosine."]),
+ C("mum","MUM","oral",L28,[
+  ["Chief complaint","A 19-year-old man comes in with fever and face pain."],
+  ["History","He never had the MMR vaccine, and there's an outbreak in his dorm. Both sides of his face swell in front of the ears, pushing the earlobes up."],
+  ["Exam","The opening of Stensen's duct is red."],
+  ["Complication","A week later he has a painful, swollen testicle."],
+  ["The virus","The virus is an enveloped −ssRNA paramyxovirus: HN attaches, F fuses cells."],
+  ["Classic hook","Prevented by the live attenuated MMR vaccine."]],
+  ["Parotitis + orchitis = mumps; HN attaches, F fuses.","Supportive care; prevented by MMR."]),
+ C("act","ACT","oral",L28,[
+  ["Chief complaint","A 45-year-old man comes in with a lump on his jaw."],
+  ["History","He has poor dental hygiene and had a tooth pulled 2 months ago. The swelling is hard and slowly growing."],
+  ["Exam","It drains through sinus tracts in the skin."],
+  ["Pus","The pus contains yellow \"sulfur granules\"."],
+  ["Micro","Micro shows a gram-positive, branching, filamentous anaerobe. Not acid-fast (Nocardia is partly acid-fast)."],
+  ["Classic hook","This is a cervicofacial infection; the same bug causes abdominal and pelvic abscesses after surgery or with an IUD."]],
+  ["Lumpy jaw + sulfur granules + branching GP anaerobe = Actinomyces (not acid-fast).","Treat with penicillin G or ceftriaxone, plus surgery if severe."]),
+ C("cmv","CMV","oral","\"cytomegalovirus\"",[
+  ["Chief complaint","A 40-year-old man comes in with pain when he swallows."],
+  ["History","He has AIDS with a CD4 count of 30, and he's losing weight."],
+  ["Endoscopy","Endoscopy shows deep, linear (longitudinal) esophageal ulcers."],
+  ["Contrast","These aren't the shallow punched-out ulcers of HSV, or the white plaques of Candida."],
+  ["The virus","The virus is an enveloped dsDNA herpesvirus."],
+  ["Classic hook","The herpesvirus named for the giant cells it makes."]],
+  ["Esophagitis in AIDS: Candida (plaques), HSV (punched-out), CMV (deep linear ulcers)."]),
+ C("hpy","HPY","oral",L28,[
+  ["Chief complaint","A 60-year-old woman comes in with burning upper-belly pain."],
+  ["History and endoscopy","For 3 months it has come 2–3 hours after meals and wakes her at night. Endoscopy shows a 1.5 cm ulcer in the gastric antrum."],
+  ["Rapid test","A test on the biopsy turns positive for urease."],
+  ["Micro","The bug is a curved gram-negative rod that makes ammonia to buffer acid."],
+  ["Virulence","Strains with the cag island inject CagA through a type IV secretion system, raising cancer risk."],
+  ["Classic hook","Linked to gastric adenocarcinoma and MALT lymphoma."]],
+  ["Antral ulcer + urease+ curved GN rod = H. pylori.","Treat with bismuth quadruple therapy, then confirm eradication."]),
+ // ---- Intestinal Infections 1 (Watts) ----
+ C("cbot","CBOT","ii1","\"botulinum\"",[
+  ["Chief complaint","Two family members are brought to the ED with blurry vision and a dry mouth."],
+  ["History","They ate home-canned green beans together. Symptoms started 24–48 hours later."],
+  ["Presentation","Then come double vision, drooping eyelids and trouble swallowing."],
+  ["Course","Weakness spreads downward toward the breathing muscles. No fever and no diarrhea."],
+  ["Mechanism","The toxin formed in poorly canned, low-acid, anaerobic vegetables. It acts on neurons, not the gut."],
+  ["Classic hook","The bug is an anaerobic, spore-forming gram-positive rod."]],
+  ["Canned vegetables + descending paralysis, no diarrhea = botulism.","Incubation 24–48 h; toxin acts on neurons."]),
+ C("ban","BAN","ii1","\"anthracis\"",[
+  ["Chief complaint","A 40-year-old man comes in with fever and belly pain."],
+  ["History","He's a farmer who ate undercooked meat from a sick animal 1–7 days ago. He has nausea and diarrhea and is vomiting blood."],
+  ["Surgery","Surgery finds necrotic intestinal ulcers with massive edema and bloody mesenteric lymph nodes."],
+  ["Micro","Micro shows large gram-positive rods in \"train-track\" chains with central spores and a poly-D-glutamate capsule."],
+  ["Toxin","Protective antigen carries lethal factor (a MAP kinase protease) and edema factor (an adenylate cyclase) into cells."],
+  ["Classic hook","It's mainly a disease of grazing animals. Reportable, and there are subunit vaccines."]],
+  ["GI anthrax: undercooked meat from infected animals → necrotic ulcers + edema.","Toxin: PA + LF (MAP kinase protease) + EF (adenylate cyclase)."]),
+ C("cdi","CDI","ii1","\"difficile\"",[
+  ["Chief complaint","A 72-year-old woman in the hospital develops new diarrhea."],
+  ["History","She's on day 6 of clindamycin and also takes a PPI. She has fever, cramps and frequent diarrhea with pus."],
+  ["Colonoscopy","Colonoscopy shows yellow-white plaques (pseudomembranes) across the colon."],
+  ["Mechanism","Toxins A and B inactivate Rho proteins and kill colon cells."],
+  ["Infection control","Its spores survive alcohol gel, so staff must wash with soap and water."],
+  ["Classic hook","It's an anaerobic spore-former diagnosed by two-step stool testing (toxin genes or toxin plus glutamate dehydrogenase)."]],
+  ["Antibiotics (or PPI, age >65) → pseudomembranous colitis.","Stop the antibiotic; fidaxomicin first, oral vancomycin for recurrences; FMT after repeated recurrences."]),
+ C("twh","TWH","ii1","\"whipplei\"",[
+  ["Chief complaint","A 50-year-old man comes in with months of joint pain."],
+  ["History","Now he also has greasy, fatty diarrhea and major weight loss."],
+  ["Biopsy","A duodenal biopsy shows flattened villi with fat vacuoles in the lamina propria."],
+  ["Stain","A stain shows foamy macrophages packed with PAS-positive bacteria."],
+  ["The bug","The bug is a gram-positive bacillus, probably acquired fecal-oral."],
+  ["Classic hook","A rare systemic disease named after the doctor who described it."]],
+  ["Arthralgia + malabsorption + PAS+ foamy macrophages = Whipple disease."]),
+ C("vpa","VPA","ii1","\"parahaemolyticus\"",[
+  ["Chief complaint","Several people come in with explosive watery diarrhea and vomiting."],
+  ["History","12–24 hours earlier they ate raw oysters and crayfish at a summer seafood festival. Some have fever and blood in the stool."],
+  ["Course","It's over in 2–3 days."],
+  ["Micro","The bug is a curved, oxidase-positive gram-negative rod that needs salt."],
+  ["Culture","It grows blue-green on TCBS agar, because it can't ferment sucrose."],
+  ["Classic hook","It's the Vibrio behind US seafood outbreaks in summer and early fall."]],
+  ["Raw seafood + explosive diarrhea in 12–24 h = V. parahaemolyticus (blue-green on TCBS).","Volume repletion; doxycycline if severe."]),
+ C("vvu","VVU","ii1","\"vulnificus\"",[
+  ["Chief complaint","A 58-year-old man is brought in with fever and chills."],
+  ["History","He has alcoholic cirrhosis and ate raw Gulf Coast oysters yesterday. Now his blood pressure is low and he's going into shock."],
+  ["Skin","He has large, bloody blisters (bullae) on his legs."],
+  ["Risk","It thrives on iron, so liver disease and iron overload raise the risk of sepsis."],
+  ["Culture","Cultures grow a curved gram-negative halophile, blue-green on TCBS."],
+  ["Classic hook","It has the highest case fatality rate of any US foodborne infection (39%)."]],
+  ["Cirrhosis + raw oysters + bullae + sepsis = V. vulnificus.","Start ceftriaxone + doxycycline immediately."]),
+ C("ast","AST","ii1","\"astrovirus\"",[
+  ["Chief complaint","Several children under 5 at a nursery come in with diarrhea."],
+  ["History","It's winter. The illness started 4–5 days after exposure and lasts 2–3 days."],
+  ["Presentation","Malaise, nausea, diarrhea and fever. Vomiting is uncommon."],
+  ["Diagnosis","Diagnosis is clinical."],
+  ["The virus","The virus is a naked +ssRNA virus."],
+  ["Classic hook","Named for its star shape under the electron microscope."]],
+  ["Star-shaped naked +ssRNA virus; mild nursery outbreaks, little vomiting.","Viral gastroenteritis: rest, fluids and electrolytes; antidiarrheals not recommended."]),
+ C("adv","ADV","ii1","\"adenovirus\"",[
+  ["Chief complaint","An 18-month-old in daycare is brought in with belly pain and diarrhea."],
+  ["History","The incubation was 3–10 days, and the illness is lasting 1–2 weeks."],
+  ["Presentation","The child has abdominal pain and watery, non-bloody diarrhea, lasting longer than rotavirus or norovirus."],
+  ["Diagnosis","Diagnosis is by stool PCR or ELISA."],
+  ["The virus","The virus is a naked dsDNA virus with fibers at each corner. It sheds for months and goes latent in lymphoid tissue."],
+  ["Classic hook","Enteric types 40–42: the DNA virus among the four main causes of viral gastroenteritis."]],
+  ["Adenovirus 40–42: naked dsDNA, longer (1–2 wk) diarrhea in children."]),
+ C("sga","SGA","ii1","\"gallolyticus\"",[
+  ["Chief complaint","A 68-year-old man comes in with weeks of fever and fatigue."],
+  ["History","He has lost 10 pounds. Exam finds a new heart murmur."],
+  ["Blood cultures","Blood cultures grow gram-positive cocci in chains."],
+  ["Echo","Echo shows a vegetation on a heart valve (endocarditis)."],
+  ["Micro","It carries the Lancefield group D antigen (bovis group)."],
+  ["Classic hook","About two-thirds of patients with this endocarditis have a colon tumor."]],
+  ["S. gallolyticus endocarditis → colonoscopy (≈2/3 have a colonic neoplasm)."]),
+ // ---- Intestinal Infections 2 (Watts) ----
+ C("epec","EPEC","ii2",L38,[
+  ["Chief complaint","A 6-month-old girl is brought in for diarrhea and not gaining weight."],
+  ["History","She's bottle-fed in a developing country. The watery diarrhea has lasted more than 4 weeks."],
+  ["Stool","The stool is noninflammatory: no blood, no white cells."],
+  ["Attachment","It clings to small-bowel cells with a bundle-forming pilus and intimin."],
+  ["Mechanism","A type III system injects Tir, creating attaching-and-effacing lesions. There is no Shiga toxin."],
+  ["Classic hook","Name the E. coli pathotype. Its name says it \"effaces\"."]],
+  ["EPEC: attaching-and-effacing lesions (intimin, Tir), small bowel, infant/chronic watery diarrhea, no Shiga toxin."]),
+ C("eiec","EIEC","ii2",L38,[
+  ["Chief complaint","A 30-year-old woman comes in with fever and belly cramps."],
+  ["History","She's traveling abroad. Her stools are small, with blood and pus, and she feels a constant urge to pass stool (tenesmus)."],
+  ["Colonoscopy","Colonoscopy shows small ulcers in the colon."],
+  ["Mechanism","It invades colon cells with a type III system and moves to neighbors on actin tails."],
+  ["Look-alike","It behaves almost exactly like Shigella."],
+  ["Classic hook","Name the E. coli pathotype. Its name says it \"invades\"."]],
+  ["EIEC = Shigella-like dysentery from an invasive E. coli (colon, blood + pus)."]),
+ C("sty","STY","ii2",L38,[
+  ["Chief complaint","A 25-year-old man comes in with a week of fever and headache."],
+  ["History (week 1)","He just got back from visiting family in South Asia. The fever has climbed step by step, with malaise and a slow pulse."],
+  ["Week 2","In week 2 he develops abdominal pain, constipation and faint pink spots on the trunk."],
+  ["Diagnosis","Blood culture is the best test. This serotype lives only in humans."],
+  ["Micro","It's a non-lactose-fermenting rod with a Vi capsule. Carriers keep it in the gallbladder."],
+  ["Classic hook","The illness is enteric fever."]],
+  ["Typhoid: stepwise fever + bradycardia (wk 1), rose spots + constipation (wk 2).","Blood culture; human-only; gallbladder carriers (↑ gallbladder cancer)."]),
+ C("yen","YEN","ii2",L38,[
+  ["Chief complaint","A 12-year-old boy is brought in with fever and right-sided belly pain."],
+  ["History","He ate undercooked pork at a holiday dinner. He also has diarrhea, and the right lower quadrant pain looks like appendicitis."],
+  ["Surgery","At surgery the appendix is normal, but the mesenteric lymph nodes are swollen."],
+  ["Invasion","It enters through M cells in the terminal ileum and resists phagocytosis with Yops."],
+  ["Micro","It's a gram-negative non-lactose fermenter, motile at 22–29 °C but not at body temperature."],
+  ["Classic hook","The picture is called pseudoappendicitis."]],
+  ["Pseudoappendicitis (mesenteric adenitis) = Yersinia; M cells in the terminal ileum."]),
+ C("bfr","BFR","ii2",L38,[
+  ["Chief complaint","A 22-year-old comes in with high fever and severe belly pain."],
+  ["History","Three days ago the pain started at the navel and moved to the right lower quadrant. Now the abdomen is rigid: the appendix perforated."],
+  ["Imaging","CT shows a pelvic abscess."],
+  ["Culture","Culture grows the number one gut anaerobe, a gram-negative rod, alongside E. coli."],
+  ["Virulence","It tolerates oxygen (superoxide dismutase), and its capsule promotes abscesses."],
+  ["Classic hook","Its name says fragile, but it isn't."]],
+  ["Appendicitis/peritonitis/abscess: E. coli + Bacteroides fragilis (your own flora).","B. fragilis: aerotolerant, capsule → abscess."]),
+ // ---- Intestinal Infections 3: Parasites (Johnson) ----
+ C("ehi","EHI","ii3",L44,[
+  ["Chief complaint","A 30-year-old man comes in with high fever and crampy belly pain."],
+  ["History","He just got back from 6 months in rural Mexico. His stools are bloody and mucus-filled, with tenesmus."],
+  ["Colonoscopy","Colonoscopy shows flask-shaped ulcers."],
+  ["Micro","Micro shows trophozoites with wagon-wheel nuclei and ingested red blood cells."],
+  ["Spread","If it reaches the liver, it forms an abscess full of \"anchovy paste\" fluid."],
+  ["Classic hook","It looks like the harmless E. dispar, but this one eats red cells."]],
+  ["Dysentery + flask-shaped ulcers + RBC-eating trophozoites = E. histolytica; liver abscess.","Symptomatic: metronidazole + an intraluminal agent; carriers: intraluminal agent alone."]),
+ C("cry","CRY","ii3",L44,[
+  ["Chief complaint","A 35-year-old man comes in with 6 weeks of watery diarrhea."],
+  ["History","He has AIDS (CD4 60), and there's a summer outbreak at a public pool. The diarrhea is profuse, and he's losing weight."],
+  ["Contrast","The healthy swimmers got better on their own within a week or two."],
+  ["Micro","A modified acid-fast stain shows small, round oocysts about 5 µm across."],
+  ["Hardiness","The oocysts survive extreme chlorine levels. It infects the ileal lining."],
+  ["Classic hook","It's an apicomplexan protozoan."]],
+  ["Pool outbreak / AIDS chronic diarrhea + acid-fast oocysts = Cryptosporidium.","Supportive care (oral fluids)."]),
+ C("hook","HOOK","ii3",L44,[
+  ["Chief complaint","A 9-year-old boy is brought in because he gets out of breath playing soccer."],
+  ["History","He lives in rural Mississippi and plays barefoot in sandy soil. Months ago he had an itchy rash between his toes."],
+  ["Presentation","Now he has fatigue, pallor and falling grades."],
+  ["Labs","Labs show microcytic, hypochromic anemia and eosinophilia."],
+  ["Mechanism","The worms bite the small-bowel wall and release an anticoagulant. Eggs are in the stool."],
+  ["Classic hook","It's the New World hookworm, endemic in the southeastern United States."]],
+  ["Barefoot + ground itch + iron-deficiency anemia = hookworm (larvae through skin). New World / southeastern US = Necator americanus; Old World = Ancylostoma duodenale.","Albendazole, mebendazole or pyrantel pamoate."]),
+ C("str","STR","ii3",L44,[
+  ["Chief complaint","A 60-year-old man comes in with belly pain and a cough."],
+  ["History","He grew up in Southeast Asia and now takes high-dose prednisone. He's had years of mild belly pain and eosinophilia that never went away."],
+  ["Skin","He has a fast-moving, snake-like rash on his buttocks (up to 15 cm an hour)."],
+  ["Now","Now he has fever, gram-negative sepsis and lung infiltrates."],
+  ["Diagnosis","Stool shows rhabditiform larvae, not eggs."],
+  ["Classic hook","Autoinfection lets it persist for decades; steroids trigger hyperinfection."]],
+  ["Larva currens + steroids → hyperinfection = Strongyloides; rhabditiform larvae in stool.","Ivermectin is the treatment of choice."]),
+ C("tri","TRI","ii3",L44,[
+  ["Chief complaint","A 7-year-old is brought in with bloody diarrhea."],
+  ["History","The child lives in a rural tropical village and also has Ascaris. The stools are streaked with mucus, with straining."],
+  ["Exam","Exam shows rectal prolapse, with small worms visible on the mucosa."],
+  ["Labs","Labs show anemia."],
+  ["Micro","Stool shows football-shaped eggs with a plug at each end."],
+  ["Classic hook","The whipworm, whose thin head threads into the large-intestine wall."]],
+  ["Rectal prolapse + plugged football eggs = Trichuris.","Albendazole or mebendazole."]),
+ C("txc","TXC","ii3",L44,[
+  ["Chief complaint","A 3-year-old girl is brought in with fever and cough."],
+  ["History","She plays on a lawn where the family puppy goes and sucks her fingers. She's wheezing."],
+  ["Exam","Exam finds an enlarged liver and spleen."],
+  ["Labs","Her eosinophil count is very high."],
+  ["Mechanism","Larvae wander through organs and never become adults. The eosinophil response causes the damage."],
+  ["Classic hook","Visceral larva migrans from the dog roundworm, diagnosed by IgG ELISA."]],
+  ["Puppy/dog feces + eosinophilia + hepatosplenomegaly = T. canis (visceral larva migrans). Cat feces → T. cati.","Albendazole."]),
+ C("fbu","FBU","ii3",L44,[
+  ["Chief complaint","A 40-year-old man comes in with mild belly pain and diarrhea."],
+  ["History","He's from Southeast Asia and often eats raw water chestnuts and bamboo shoots."],
+  ["Heavy burden","Malabsorption gets worse with more flukes."],
+  ["Diagnosis","Eggs are found in the stool."],
+  ["Size","It's the largest fluke in the human intestine, up to 7.5 cm."],
+  ["Classic hook","Its larvae encyst on water plants."]],
+  ["Raw water chestnuts/bamboo shoots → Fasciolopsis buski (largest intestinal fluke).","Praziquantel."]),
+ C("tsa","TSA","ii3",L44,[
+  ["Chief complaint","A 35-year-old man comes in with vague belly discomfort."],
+  ["History","He's otherwise well, but he keeps finding flat, moving white segments in his stool."],
+  ["Diagnosis","Stool shows proglottids and round, thick-walled brown eggs. The tape test can help."],
+  ["Biology","It attaches with suckers only and can live 10–30 years."],
+  ["Exposure","He loves raw and rare beef dishes."],
+  ["Classic hook","Swallowing its eggs is harmless, unlike its pork cousin."]],
+  ["Undercooked beef → T. saginata (proglottids in stool); its eggs don't cause cysticercosis.","Praziquantel."]),
+ C("tso","TSO","ii3",L44,[
+  ["Chief complaint","A 24-year-old man is brought to the ED after his first-ever seizure."],
+  ["History","He moved from rural Mexico 2 years ago, and a relative has a tapeworm."],
+  ["Imaging","Brain MRI shows several small cysts, some calcified."],
+  ["Micro","Its eggs look identical to those of a related tapeworm."],
+  ["How","He swallowed the eggs from a human carrier. Eating undercooked pork would have given him the adult tapeworm instead."],
+  ["Classic hook","The diagnosis is neurocysticercosis, behind about 10% of seizures in Los Angeles."]],
+  ["Eat pork cysticerci → tapeworm; eat EGGS → cysticercosis (\"go over that a couple of times\").","Praziquantel is the lecture's preferred drug."]),
+ C("dla","DLA","ii3",L44,[
+  ["Chief complaint","A 50-year-old man comes in with fatigue and getting winded on the stairs."],
+  ["History","He lives near the Great Lakes. He also has numbness and tingling in his feet."],
+  ["Labs","Labs show macrocytic anemia with low vitamin B12."],
+  ["Stool","Stool shows proglottids that are wider than they are long."],
+  ["Exposure and size","He eats homemade pickled raw fish. The worm is the longest human tapeworm, with about 4,000 segments."],
+  ["Classic hook","Salting and pickling don't kill its larvae; freezing does."]],
+  ["Raw/pickled fish + B12-deficiency anemia = fish tapeworm (D. latus).","Praziquantel."])
+];
+CASES.push(...MORE);
+Object.assign(TX,{
+  SMU:T("Remove the decay and restore the teeth, with fluoride and hygiene",["Oral fluconazole","Acyclovir","Bismuth quadruple therapy"],"Caries treatment wasn't spelled out in the lecture; this is standard dental care.","std"),
+  PGI:T("Mechanical debridement (scaling) plus antibiotics",["Chlorhexidine rinse alone","Acyclovir","Oral fluconazole"],"Periodontitis is treated with antibiotics and mechanical debridement; a chlorhexidine rinse alone is for gingivitis (lecture).","lec"),
+  FUS:T("Chlorhexidine rinses plus oral amoxicillin and metronidazole",["Acyclovir","Oral fluconazole","Supportive care only"],"NUG treatment per the lecture.","lec"),
+  HSV:T("Acyclovir (or valacyclovir, famciclovir)",["Ganciclovir","Oral fluconazole","Amoxicillin"],"Gingivostomatitis, cold sores, whitlow and esophagitis are treated with acyclovir, famciclovir or valacyclovir (lecture).","lec"),
+  COX:T("Supportive care (ibuprofen, fluids)",["Acyclovir","Amoxicillin","Oral fluconazole"],"Herpangina and HFMD are treated supportively; dehydrated children may need IV fluids (lecture).","lec"),
+  EBV:T("Restore immunity with antiretroviral therapy",["Oral fluconazole","Clotrimazole troches","Surgical excision"],"OHL clears when HIV is treated with antiretrovirals (lecture). Antifungals don't help because it isn't thrush.","lec"),
+  HPV:T("Surgery, radiation and/or chemotherapy",["Acyclovir","Antiretroviral therapy","Penicillin G"],"Oral SCC is treated with surgery, radiation and/or chemotherapy (lecture). Vaccination prevents it.","lec"),
+  CAN:T("Clotrimazole troches or miconazole (oral fluconazole if moderate–severe)",["Acyclovir","Amoxicillin","Antiretroviral therapy alone"],"Thrush treatment per the lecture.","lec"),
+  LBR:T("Sodium stibogluconate (with pentoxifylline), amphotericin B or miltefosine",["Praziquantel","Metronidazole","Oral fluconazole"],"Mucocutaneous leishmaniasis treatment per the lecture.","lec"),
+  MUM:T("Supportive care (acetaminophen, warm or cold packs)",["Acyclovir","Amoxicillin-clavulanate","Surgical drainage of the parotid"],"Mumps management is supportive; MMR prevents it (lecture).","lec"),
+  ACT:T("Penicillin G (or ceftriaxone), with surgery if severe",["TMP-SMX","Oral fluconazole","Acyclovir"],"Actinomyces: penicillin G or ceftriaxone (lecture). TMP-SMX is the Nocardia drug, the look-alike trap.","lec"),
+  CMV:T("Ganciclovir (or valganciclovir)",["Acyclovir","Oral fluconazole","Amoxicillin"],"The lecture names CMV esophagitis but not its drug; ganciclovir is standard. Acyclovir doesn't work well against CMV.","std"),
+  HPY:T("Bismuth quadruple therapy (bismuth, metronidazole, tetracycline, PPI)",["A PPI alone","Oral vancomycin","Ganciclovir"],"Bismuth quadruple therapy, then test to confirm eradication (lecture).","lec"),
+  CBOT:T("Botulinum antitoxin and breathing support",["Penicillin alone","Fluids and loperamide","Fidaxomicin"],"The lecture covers the food poisoning but not its treatment; antitoxin plus ventilatory support is standard.","std"),
+  BAN:T("Surgery, meropenem plus a fluoroquinolone and doxycycline, plus antitoxin",["Oral vancomycin","Fluids only","Praziquantel"],"GI anthrax treatment per the lecture: surgery, meropenem + cipro/levofloxacin + minocycline/doxycycline, antitoxin and supportive care.","lec"),
+  CDI:T("Stop the antibiotic and start fidaxomicin",["IV vancomycin","Loperamide","Ciprofloxacin"],"Stop the inciting antibiotic; fidaxomicin first; oral (not IV) vancomycin for recurrences; fecal microbiota after repeated recurrences (lecture).","lec"),
+  TWH:T("A long antibiotic course (e.g., ceftriaxone, then TMP-SMX for about a year)",["Gluten-free diet","Metronidazole for 7 days","Prednisone"],"Whipple treatment wasn't in the lecture; this is the standard regimen. A gluten-free diet is the celiac trap.","std"),
+  VPA:T("Volume repletion; doxycycline only if severe",["Ceftriaxone plus doxycycline for everyone","Loperamide alone","Metronidazole"],"Volume repletion is the most important therapy; doxycycline is reasonable in severe cases (lecture).","lec"),
+  VVU:T("Start ceftriaxone plus doxycycline immediately",["Oral rehydration only","Metronidazole","Wait for culture results"],"Presumed V. vulnificus septicemia gets ceftriaxone + doxycycline right away (lecture).","lec"),
+  AST:T("Rest and fluids with electrolytes",["Azithromycin","Oseltamivir","Loperamide"],"Viral gastroenteritis: rest, fluids and electrolytes; antidiarrheals aren't recommended (lecture).","lec"),
+  ADV:T("Rest and fluids with electrolytes",["Cidofovir","Azithromycin","Loperamide"],"Viral gastroenteritis: rest, fluids and electrolytes (lecture).","lec"),
+  SGA:T("IV antibiotics for the endocarditis, plus a colonoscopy",["Antibiotics only, no further workup","Upper endoscopy for H. pylori","Fecal microbiota transplant"],"Patients with S. gallolyticus endocarditis need a colonoscopy (lecture); the antibiotic choice is standard care.","lec"),
+  EPEC:T("Oral rehydration and continued feeding",["Withhold all feeds","Praziquantel","IV vancomycin"],"Supportive care is standard; the lecture doesn't give a regimen.","std"),
+  EIEC:T("Fluids; an antibiotic if severe",["Antibiotics are contraindicated (HUS risk)","Praziquantel","Antiviral therapy"],"Standard care. The no-antibiotics rule is for EHEC, not the invasive strains.","std"),
+  STY:T("Antibiotics such as ceftriaxone or azithromycin",["Fluids only, no antibiotics","Oral vancomycin","Albendazole"],"Enteric fever needs antibiotics (standard; the lecture covers diagnosis, not drugs). \"No antibiotics\" applies to uncomplicated nontyphoidal Salmonella.","std"),
+  YEN:T("Supportive care; antibiotics only if severe",["Appendectomy","Praziquantel","Oral vancomycin"],"Usually self-limited; standard care. Surgery finds a normal appendix.","std"),
+  BFR:T("Drain the abscess plus antibiotics covering anaerobes and gram-negatives",["Penicillin alone","Antiviral therapy","Praziquantel"],"Standard care for perforated appendicitis with abscess (e.g., metronidazole for the anaerobes).","std"),
+  EHI:T("Metronidazole plus an intraluminal agent (e.g., paromomycin)",["An intraluminal agent alone","Praziquantel","Albendazole"],"Symptomatic amebiasis: intraluminal agent + metronidazole; asymptomatic carriers get the intraluminal agent alone (lecture).","lec"),
+  CRY:T("Supportive care with oral fluids",["Metronidazole","Praziquantel","Ivermectin"],"Treatment is supportive with oral volume repletion and, if needed, loperamide (lecture).","lec"),
+  HOOK:T("Albendazole or mebendazole (or pyrantel pamoate)",["Praziquantel","Metronidazole","Vitamin B12 injections"],"Hookworm treatment per the lecture. B12 is the fish-tapeworm trap; this anemia is iron deficiency.","lec"),
+  STR:T("Ivermectin",["Praziquantel","Metronidazole","Increase the prednisone"],"Ivermectin is the treatment of choice (lecture). Steroids caused the hyperinfection.","lec"),
+  TRI:T("Albendazole or mebendazole",["Praziquantel","Metronidazole","Vitamin B12 injections"],"Trichuris treatment per the lecture.","lec"),
+  TXC:T("Albendazole",["Pyrimethamine plus sulfadiazine","Praziquantel","Metronidazole"],"Albendazole is preferred (lecture). Pyrimethamine-sulfadiazine is the Toxoplasma trap.","lec"),
+  FBU:T("Praziquantel",["Triclabendazole","Mebendazole","Metronidazole"],"Praziquantel is the favored treatment (lecture).","lec"),
+  TSA:T("Praziquantel",["Mebendazole","Metronidazole","Vitamin B12 injections"],"Praziquantel (lecture).","lec"),
+  TSO:T("Praziquantel, with seizure control",["Metronidazole","Triclabendazole","Surgery to remove every cyst"],"The lecture lists praziquantel as preferred for T. solium. In practice neurocysticercosis often gets albendazole plus steroids; check your notes.","lec"),
+  DLA:T("Praziquantel, plus vitamin B12",["Iron supplements alone","Metronidazole","Mebendazole"],"Praziquantel (lecture); replace the B12 it stole.","lec"),
+  // upgrades now that the intestinal-infection notes are in hand
+  LIS:T("Amoxicillin (or TMP-SMX)",["Ceftriaxone alone","Supportive care only","Fidaxomicin"],"Immunocompromised, older and pregnant patients get amoxicillin or TMP-SMX (lecture). Cephalosporins don't cover Listeria.","lec"),
+  GIA:T("Tinidazole (nitazoxanide in young children; metronidazole is an option)",["Vancomycin","Ciprofloxacin","Praziquantel"],"Tinidazole for ages 3 and up, nitazoxanide for 1–3 (lecture). Prevention: boil or filter water.","lec"),
+  ASC:T("Albendazole or mebendazole",["Praziquantel","Metronidazole","Triclabendazole"],"Albendazole or mebendazole (lecture); in the lab case mebendazole made her pass the worms.","lec"),
+  ENT:T("Albendazole, mebendazole or pyrantel pamoate, treating the whole household",["Praziquantel","Metronidazole","Steroid cream only"],"Treat the whole household at once (lecture).","lec"),
+  SCH:T("Praziquantel",["Triclabendazole","Mebendazole","Metronidazole"],"Praziquantel is the preferred treatment (lecture).","lec"),
+  ROT:T("Rest and fluids with electrolytes (IV if severe)",["Amoxicillin","Oseltamivir","Loperamide"],"Viral gastroenteritis: fluids and electrolytes; antidiarrheals aren't recommended. Prevention: the oral live vaccines (lecture).","lec"),
+  NOR:T("Rest and fluids with electrolytes",["Azithromycin","Metronidazole","Ciprofloxacin"],"Self-limited in 1–3 days; dehydration is the threat (lecture).","lec"),
+  SAU:T("Supportive care (rest, fluids); antibiotics won't help",["Vancomycin","Cefazolin","Nafcillin"],"Preformed heat-stable toxin; over in under 24 hours. Food poisoning management: rest, fluids, an antidiarrheal (lecture).","lec"),
+  BCE:T("Supportive care (rest, fluids); it resolves within a day",["Vancomycin","Ciprofloxacin","Metronidazole"],"Food poisoning management: rest, fluids, an antidiarrheal (lecture).","lec"),
+  CPE:T("Supportive care (rest, fluids)",["Penicillin","Metronidazole","Hyperbaric oxygen"],"Resolves within 24 hours; food poisoning management is supportive (lecture). Hyperbaric oxygen belongs to gas gangrene.","lec"),
+  CAM:T("Fluids; azithromycin if severe",["IVIG now","Metronidazole","Albendazole"],"Supportive fluids; azithromycin for severe disease (lecture). Watch for Guillain-Barré and reactive arthritis.","lec"),
+  SHI:T("Fluids plus an antibiotic guided by susceptibility",["Fluids only: antibiotics cause HUS","Metronidazole","Albendazole"],"Fluids + antibiotics guided by susceptibility (lecture). Antibiotics don't raise HUS risk with Shigella; the warning is for EHEC.","lec")
+});
+// ---------- Species splits (genera with more than one species in lecture) ----------
+Object.assign(ORG,{
+  SJA:O("Schistosoma japonicum","S. japonicum","Fluke","Flat worm","Skin, fresh water","Liver + gut","Chronic (years)","None","No"),
+  TCA:O("Toxocara cati (cat roundworm)","T. cati","Roundworm","Round worm","Cat feces (eggs)","Whole body","Chronic (months)","None","No"),
+  SSO:O("Shigella sonnei","S. sonnei","Bacterium","Gram-negative rod","Fecal-oral","Colon","Acute only","None","No"),
+  SDY:O("Shigella dysenteriae","S. dysenteriae","Bacterium","Gram-negative rod","Fecal-oral","Colon","Acute only","None","No"),
+  FGI:O("Fasciola gigantica","F. gigantica","Fluke","Flat worm","Food-borne","Liver / bile ducts","Chronic (years)","None","No"),
+  CCO:O("Campylobacter coli","C. coli","Bacterium","Gram-negative curved rod","Food-borne","Gut","Acute only","None","No")
+});
+Object.assign(ORG.SCH,{name:"Schistosoma mansoni",short:"S. mansoni"});
+Object.assign(ORG.TXC,{name:"Toxocara canis (dog roundworm)",short:"T. canis"});
+Object.assign(ORG.SHI,{name:"Shigella flexneri",short:"S. flexneri"});
+Object.assign(ORG.FAS,{name:"Fasciola hepatica",short:"F. hepatica"});
+Object.assign(ALIASES,{SJA:["schistosoma","schisto","japonicum","blood fluke"],TCA:["toxocara","cati","cat roundworm","larva migrans"],SSO:["shigella","sonnei"],SDY:["shigella","dysenteriae"],FGI:["fasciola","gigantica","liver fluke"],CCO:["campy","campylobacter","coli"]});
+ALIASES.SCH=["schistosoma","schisto","mansoni","blood fluke"];ALIASES.TXC=["toxocara","canis","dog roundworm","larva migrans"];ALIASES.SHI=["shigella","flexneri"];ALIASES.FAS=["fasciola","hepatica","sheep liver fluke"];
+NEAR.route.push(["Canine feces (eggs)","Cat feces (eggs)"]);
+CASES.push(
+ C("sja","SJA","ii3",L44,[
+  ["Chief complaint","A 45-year-old man comes in with months of diarrhea and belly pain."],
+  ["History","He grew up farming flooded rice paddies in East Asia. His liver and spleen are enlarged."],
+  ["Colonoscopy","Colonoscopy shows inflammatory pseudopolyps from repeated cycles of mucosal injury and healing."],
+  ["Life cycle","Cercariae from freshwater snails burrowed through his skin. The adult pairs live in the mesenteric venules of the small intestine."],
+  ["Micro","Stool shows eggs whose lateral spine is minute."],
+  ["Classic hook","The blood fluke of East Asian rice paddies. Its African and South American cousin lives in large-intestine venules and has a large lateral spine."]],
+  ["Minute lateral spine + East Asian rice paddies + small-intestine venules = S. japonicum.","S. mansoni: large lateral spine; Africa, Middle East, South America, Caribbean; large-intestine venules."]),
+ C("tca","TCA","ii3",L44,[
+  ["Chief complaint","A 5-year-old boy is brought in with belly pain and a cough."],
+  ["History","He plays in an uncovered sandbox that the neighborhood cats use, and he puts sand in his mouth."],
+  ["Exam","Exam finds an enlarged liver and wheezing."],
+  ["Labs","His eosinophil count is very high."],
+  ["Mechanism","Larvae hatch from the swallowed eggs and wander through his organs. They can't finish their migration in humans, so they never become adults."],
+  ["Classic hook","Visceral larva migrans from the cat roundworm, diagnosed by IgG ELISA."]],
+  ["Cat feces → T. cati; dog or puppy feces → T. canis. Both cause visceral larva migrans with eosinophilia.","Larvae can't complete hepato-tracheal migration in humans, so no adults form. Treat with albendazole."]),
+ C("sso","SSO","ii2",L38,[
+  ["Chief complaint","A 3-year-old boy is brought in with 2 days of diarrhea."],
+  ["History","Several toddlers at his Ohio daycare are sick. No travel. The stools are watery, without blood, and he has a low-grade fever."],
+  ["Gram stain and MacConkey","Stool grows a gram-negative rod with colorless (non-lactose-fermenting) colonies on MacConkey."],
+  ["TSI and motility","There's no H₂S, and growth stays on the streak line (nonmotile)."],
+  ["Epidemiology","This species causes more than 75% of US cases of its genus."],
+  ["Classic hook","It's the mildest species of its genus: watery diarrhea rather than dysentery."]],
+  ["S. sonnei = >75% of US shigellosis; mild, watery diarrhea.","S. flexneri (~25% of US cases) and S. dysenteriae cause dysentery; S. dysenteriae (Shiga toxin) is the most severe and causes HUS."]),
+ C("sdy","SDY","ii2",L38,[
+  ["Chief complaint","A 6-year-old girl is brought in with high fever and bloody stools."],
+  ["History","Her family just arrived from a refugee camp where an outbreak of bloody diarrhea is spreading. She has frequent small stools with blood and pus, and cramps."],
+  ["Lab","Stool grows a non-lactose fermenter that is H₂S negative and nonmotile."],
+  ["Complication","Five days later she has fragmented red cells, low platelets and kidney failure."],
+  ["Toxin","Its toxin cleaves 60S ribosomal RNA, shutting down protein synthesis in gut epithelium and glomerular endothelium."],
+  ["Classic hook","The most severe species of its genus. Rare in the US, where cases are imported."]],
+  ["S. dysenteriae: Shiga toxin → the most severe dysentery, epidemics, HUS; imported in the US.","Its Shiga toxin is 98% identical to EHEC's Stx1."]),
+ C("fgi","FGI","liver",L48,[
+  ["Chief complaint","A 40-year-old man comes in with months of fever and pain under his right ribs."],
+  ["History","He raises cattle in Hawaii and eats wild water plants gathered from a stream near the pasture."],
+  ["Labs","Marked eosinophilia. Imaging shows elongated lesions in the liver."],
+  ["Procedure","ERCP removes flat, leaf-shaped flukes from the common bile duct."],
+  ["Size","The flukes are up to 7.5 cm long, much bigger than the usual 3 cm sheep liver fluke."],
+  ["Classic hook","The tropical and subtropical cousin of the sheep liver fluke, found as far as Hawaii. Same treatment."]],
+  ["F. gigantica: up to 7.5 cm, tropical/subtropical (incl. Hawaii). F. hepatica: ~3 cm. Both cause fascioliasis.","Both are caught from water plants and treated with triclabendazole."]),
+ C("cco","CCO","ii2",L38,[
+  ["Chief complaint","A 30-year-old man comes in with a week of diarrhea and cramps."],
+  ["History","He works on a pig farm and ate undercooked pork. He has a fever, and the diarrhea has some blood in it."],
+  ["Gram stain","Gram stain shows curved, S-shaped gram-negative rods."],
+  ["Culture","It grows only microaerophilically at 42 °C on Skirrow agar, and it's oxidase and catalase positive."],
+  ["Epidemiology","This species causes only 5–10% of cases of its genus and is clinically indistinguishable from the common one."],
+  ["Classic hook","It's the species carried in the guts of cows, pigs and birds, not the classic undercooked-poultry one."]],
+  ["C. coli: cows, pigs, birds; 5–10% of Campylobacter diarrhea; same illness as C. jejuni.","Same workup: microaerophilic culture at 42 °C, oxidase+ and catalase+."])
+);
+Object.assign(TX,{
+  SJA:T("Praziquantel",["Triclabendazole","Mebendazole","Metronidazole"],"Praziquantel is the preferred treatment for intestinal schistosomiasis (lecture).","lec"),
+  TCA:T("Albendazole",["Pyrimethamine plus sulfadiazine","Praziquantel","Metronidazole"],"Albendazole is preferred for Toxocara (lecture).","lec"),
+  SSO:T("Fluids, with an antibiotic guided by susceptibility if needed",["Fluids only: antibiotics cause HUS","Metronidazole","Albendazole"],"Shigellosis: fluids plus antibiotics guided by susceptibility (lecture).","lec"),
+  SDY:T("Fluids plus an antibiotic guided by susceptibility, and watch kidney function",["Loperamide","Metronidazole","Albendazole"],"Shigellosis: fluids plus antibiotics guided by susceptibility (lecture). S. dysenteriae is the species that causes HUS.","lec"),
+  FGI:T("Triclabendazole",["Praziquantel","Metronidazole","Mebendazole"],"Triclabendazole is the treatment of choice for fascioliasis (lecture), not praziquantel.","lec"),
+  CCO:T("Fluids; azithromycin if severe",["IVIG now","Metronidazole","Albendazole"],"Same as C. jejuni: supportive fluids, azithromycin for severe disease (lecture).","lec")
+});
+// ---------- Hookworm split ----------
+Object.assign(ORG,{ANC:O("Ancylostoma duodenale (Old World hookworm)","A. duodenale","Roundworm","Round worm","Skin, soil","Gut","Chronic (months)","None","No")});
+Object.assign(ORG.HOOK,{name:"Necator americanus (New World hookworm)",short:"N. americanus"});
+ALIASES.HOOK=["hookworm","necator","americanus","new world"];ALIASES.ANC=["hookworm","ancylostoma","duodenale","old world"];
+CASES.push(C("anc","ANC","ii3",L44,[
+  ["Chief complaint","A 24-year-old woman comes in with months of tiredness and getting short of breath on stairs."],
+  ["History","She grew up farming barefoot in rural India and moved to the US a year ago. She remembers itchy patches between her toes as a child."],
+  ["Labs","Labs show microcytic, hypochromic anemia and eosinophilia."],
+  ["Life cycle","Larvae went through her skin, traveled to the lungs, were coughed up and swallowed, and the adults now live in her upper small intestine."],
+  ["Mechanism","The adult worms bite the gut wall and release an anticoagulant. Eggs are in the stool."],
+  ["Classic hook","It's the Old World hookworm."]],
+  ["Old World (Africa, Asia, Europe) hookworm = Ancylostoma duodenale; New World / southeastern US = Necator americanus.","Both: skin penetration from fecally contaminated soil, iron-deficiency anemia; albendazole, mebendazole or pyrantel pamoate."]));
+Object.assign(TX,{ANC:T("Albendazole or mebendazole (or pyrantel pamoate)",["Praziquantel","Metronidazole","Vitamin B12 injections"],"Hookworm treatment per the lecture. B12 is the fish-tapeworm trap; this anemia is iron deficiency.","lec")});
+const SETS=[{k:"all",label:"ALL"},{k:"oral",label:"ORAL & STOMACH",f:c=>c.set==="oral"},{k:"ii1",label:"INTESTINAL 1",f:c=>c.set==="ii1"},{k:"ii2",label:"INTESTINAL 2",f:c=>c.set==="ii2"},{k:"ii3",label:"PARASITES",f:c=>c.set==="ii3"},{k:"wk6",label:"LIVER + LAB 4",f:c=>c.set==="liver"||c.set==="lab4"},{k:"wk7",label:"WEEK 7",f:c=>c.set==="lab5"||c.set==="food"}];
+const SETNAME={oral:"Oral & Stomach Infections",ii1:"Intestinal Infections 1",ii2:"Intestinal Infections 2",ii3:"Intestinal Infections 3 (Parasites)",liver:"Liver Infections & Hepatitis",lab4:"Micro Lab 4",lab5:"Micro Lab 5",food:"Food poisoning lecture"};
+const NCLUE=6, MAXH=6, START=new Date(2026,10,26);
+const el=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+const store={get(k,d){try{const v=localStorage.getItem("lbr3_"+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem("lbr3_"+k,JSON.stringify(v))}catch(e){}}};
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------- 8-bit sprites (original art, drawn from character maps) ----------
+const PAL={k:"#0b0d12",h:"#3b2418",s:"#c98b5e",g:"#1c2230",w:"#f1f3f7",v:"#cfd5e0",b:"#3d6fb5",r:"#d94b4b",m:"#7a3b2e",y:"#e8c14a",p:"#e7e9f0",q:"#b9c0cf",f:"#8a5a3c",l:"#5b8fd6",n:"#2a5a9a",e:"#0b0d12",t:"#9aa3b5"};
+const DOC=[
+"......hhhhh.....",
+".....hhhhhhh....",
+"....hhhhhhhhh...",
+"....hssssssh....",
+"....sggsggss....",
+"....sggsggss....",
+"....ssssssss....",
+".....ssmmss.....",
+"......ssss......",
+"...wwwwbbwwww...",
+"..wwwwwbbwwwww..",
+"..wwvwwbbwwvww..",
+"..wwvwrbbrwvww..",
+"..wwvwwrrwwvww..",
+"..sswwwbbwwwss..",
+"..ss.wwwwww.ss..",
+".....wwwwww.....",
+".....wwwwww.....",
+".....nnn.nnn....",
+".....nnn.nnn....",
+".....nnn.nnn....",
+".....kkk.kkk...."];
+const BED=[
+"kk......................",
+"kk..pppppp..............",
+"kk.pphhhhpp.............",
+"kk.pshhhhsp.lllllllllll.",
+"kk.pssssssp.lllllllllll.",
+"kk.psEssEsp.lllllllllll.",
+"kk.psssssspllllllllllll.",
+"kk.pssMMssplllllllllllll",
+"kk..pppppp.llllllllllll.",
+"kkkkkkkkkkkkkkkkkkkkkkkk",
+"kkqqqqqqqqqqqqqqqqqqqqkk",
+"kk....................kk",
+"kk....................kk"];
+const BUG=[
+"..a......a..",
+"...a....a...",
+"....cccc....",
+"..cccccccc..",
+".cceccccecc.",
+".ccccccccccc",
+".ccccddcccc.",
+"..cccccccc..",
+"...c.cc.c...",
+"..c..cc..c..",
+"............"];
+const BUGCOL={Virus:"#b26bff",Bacterium:"#4ed07a",Fluke:"#ff8fb1",Tapeworm:"#ffd166",Roundworm:"#ff9f6b",Protozoan:"#5bc0ff"};
+function draw(cv,map,scale,colorFor){const h=map.length,w=Math.max(...map.map(r=>r.length));cv.width=w*scale;cv.height=h*scale;cv.style.width=w*scale+"px";cv.style.height=h*scale+"px";
+  const x=cv.getContext("2d");x.clearRect(0,0,cv.width,cv.height);
+  map.forEach((row,j)=>[...row.padEnd(w,".")].forEach((ch,i)=>{const c=colorFor(ch);if(c){x.fillStyle=c;x.fillRect(i*scale,j*scale,scale,scale)}}))}
+function skinFor(h){return h>=5?"#c98b5e":h>=3?"#b8b06a":h>=1?"#9aa3ad":"#7d848e"}
+function drawScene(){const sc=innerWidth<620?4:5;
+  draw(el("sDoc"),DOC,sc,ch=>ch==="."?null:PAL[ch]);
+  const dead=S.hearts<=0, skin=skinFor(S.hearts);
+  draw(el("sBed"),BED,sc,ch=>{if(ch===".")return null;if(ch==="s")return skin;if(ch==="E")return dead?"#5a6070":"#0b0d12";if(ch==="M")return dead?"#5a6070":(S.hearts>=4?"#7a3b2e":"#3a3f4a");return PAL[ch]});
+  const known=S.phase!=="dx", col=known?BUGCOL[ORG[S.cur.ans].type]:"#3b4357";
+  draw(el("sBug"),BUG,sc-1,ch=>ch==="."?null:ch==="e"?(known?"#0b0d12":"#59627a"):ch==="d"?(known?"#0b0d12":"#59627a"):ch==="a"?(known?col:"#59627a"):col);
+  el("sBug").title=known?ORG[S.cur.ans].name:"Unknown organism"}
+const HEART=[".rr.rr.","rrrrrrr","rrrrrrr",".rrrrr.","..rrr..","...r..."];
+function drawHearts(){const box=el("hearts");box.innerHTML="";
+  for(let i=0;i<MAXH;i++){const c=document.createElement("canvas");c.className="px";draw(c,HEART,3,ch=>ch==="."?null:(i<S.hearts?"#ff4d5e":"#3a2a30"));box.appendChild(c)}
+  box.setAttribute("aria-label",`${S.hearts} of ${MAXH} hearts`)}
+const VIT=[{hr:"---",bp:"--/--",o2:"--",t:"--"},{hr:152,bp:"70/38",o2:82,t:"40.1"},{hr:138,bp:"82/48",o2:87,t:"39.6"},{hr:124,bp:"94/58",o2:91,t:"39.0"},{hr:110,bp:"104/66",o2:94,t:"38.4"},{hr:98,bp:"114/72",o2:96,t:"37.9"},{hr:84,bp:"124/78",o2:98,t:"37.2"}];
+function drawVitals(){const v=VIT[Math.max(0,S.hearts)];const cls=S.hearts<=2?"crit":S.hearts<=4?"warn":"";
+  el("vit").className="vit "+cls;
+  el("vit").innerHTML=`<span>HR</span>${v.hr}<span>BP</span>${v.bp}<span>SpO₂</span>${v.o2}${v.o2==="--"?"":"%"}<span>TEMP</span>${v.t}${v.t==="--"?"":"°C"}`;
+  const st=S.outcome==="saved"?"DISCHARGED":S.hearts<=0?"ASYSTOLE":S.hearts<=2?"CRITICAL":S.hearts<=4?"DETERIORATING":"STABLE";
+  el("status").textContent=st;el("status").style.color=S.hearts<=0||S.hearts<=2?"var(--danger)":S.hearts<=4?"var(--amber)":"var(--mon)"}
+// ECG trace
+let ecgT=0,ecgRAF=null;
+function ecgY(t){const rate=S.hearts<=0?0:(VIT[S.hearts].hr/60);if(!rate)return 17;const ph=(t*rate)%1;
+  if(ph<.08)return 17-Math.sin(ph/.08*Math.PI)*3;if(ph>.16&&ph<.19)return 17+4;if(ph>.19&&ph<.23)return 17-14;if(ph>.23&&ph<.27)return 17+6;if(ph>.4&&ph<.55)return 17-Math.sin((ph-.4)/.15*Math.PI)*4;return 17}
+function ecgFrame(){const c=el("ecg"),x=c.getContext("2d");x.fillStyle="#05080a";x.fillRect(0,0,150,34);
+  x.strokeStyle=S.hearts<=2?"#ff4d5e":"#52f29a";x.lineWidth=2;x.beginPath();
+  for(let i=0;i<150;i+=2){const y=Math.round(ecgY(ecgT+i/60));i?x.lineTo(i,y):x.moveTo(i,y)}x.stroke();
+  if(!reduce){ecgT+=1/60;ecgRAF=requestAnimationFrame(ecgFrame)}}
+function say(html){const s=el("speech");s.innerHTML=html}
+const LINES={
+  start:["New admit in bed 4. Here's the first result. What's your call?","Fresh patient. One clue so far. Go.","Night shift, new case. Start with the exposure history."],
+  wrong:["Not it. Pressure's dropping. Next result's in.","No. The patient's getting worse. Here's another aliquot.","Wrong bug. We just lost ground. Look again."],
+  skip:["Fine, I'll send for more labs. That delay cost us.","More results coming, but the patient can't wait forever."],
+  dx:["That's the bug. Now write the order.","Good call. Treat it before they crash.","Right. Diagnosis is half of it. What do we give?"],
+  txWrong:["Wrong order! They're crashing. Pick again.","That won't work for this bug. Try again, fast."],
+  saved:["Patient's stable. Discharge them.","Nice work. Send them home."],
+  lost:["We lost them. Review the case before the next one.","Time of death called. Learn this one."]};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+// ---------- Class leaderboard (Supabase REST; set in config.js) ----------
+const CFG=window.BUGDLE_CONFIG||{};
+const LB_ON=!!(CFG.supabaseUrl&&CFG.supabaseAnonKey&&!/YOUR_/.test(CFG.supabaseUrl+CFG.supabaseAnonKey));
+const LB_BASE=LB_ON?String(CFG.supabaseUrl).replace(/\/+$/,"")+"/rest/v1/":"";
+const lbHeaders=()=>{const k=CFG.supabaseAnonKey,h={apikey:k,"Content-Type":"application/json"};if(!/^sb_/.test(k))h.Authorization="Bearer "+k;return h};
+const nick=()=>store.get("nick","");
+function flash(t){const s=el("sync");s.textContent=t;s.hidden=false;clearTimeout(flash.t);flash.t=setTimeout(()=>{s.hidden=true},3500)}
+async function submitScore(){if(!LB_ON)return;if(!nick()){flash("● SET A NICKNAME (SCORES) TO POST");return}
+  const c=S.cur,used=Math.min(S.shown,NCLUE),today=dayNum(new Date());
+  const mode=S.mode==="daily"?(S.day===today?"daily":null):"practice";if(!mode)return;
+  const saved=S.outcome==="saved";
+  const row={nickname:nick(),mode,day:mode==="daily"?S.day:today,case_id:c.id,saved,hearts:saved?Math.max(0,S.hearts):0,clues:Math.max(1,used)};
+  try{const r=await fetch(LB_BASE+"scores",{method:"POST",headers:Object.assign(lbHeaders(),{Prefer:"return=minimal"}),body:JSON.stringify(row)});
+    flash(r.ok?"● POSTED TO CLASS BOARD":r.status===409?"● TODAY'S SCORE ALREADY POSTED":"● COULDN'T POST")}catch(e){flash("● COULDN'T POST")}}
+async function lbGet(path){const r=await fetch(LB_BASE+path,{headers:lbHeaders()});if(!r.ok)throw new Error(String(r.status));return r.json()}
+let lbTab="today";
+async function renderScores(){el("nickIn").value=nick();
+  ["today","all"].forEach(k=>el("lbt_"+k).setAttribute("aria-pressed",lbTab===k));
+  const box=el("lb"),note=el("lbNote");box.innerHTML="";
+  if(!LB_ON){note.textContent="The class leaderboard isn't connected yet.";return}
+  note.textContent="Loading…";
+  try{let head,rows;
+    if(lbTab==="today"){const d=dayNum(new Date());
+      const data=await lbGet("scores?select=nickname,hearts,clues,saved&mode=eq.daily&day=eq."+d+"&order=hearts.desc,clues.asc,created_at.asc&limit=25");
+      head=["#","PLAYER","HEARTS","RESULT"];rows=data.map((r,i)=>[i+1,r.nickname,r.saved?"♥".repeat(r.hearts):"✝",r.saved?"Dx on result "+r.clues+"/6":"Lost"]);
+      note.textContent=rows.length?"Today's daily patient, first try only. Ties go to fewer results, then whoever finished first.":"Nobody has treated today's patient yet."}
+    else{const data=await lbGet("leaderboard?select=nickname,points,saved,played&order=points.desc,saved.desc&limit=25");
+      head=["#","PLAYER","POINTS","SAVED"];rows=data.map((r,i)=>[i+1,r.nickname,r.points,r.saved+"/"+r.played]);
+      note.textContent=rows.length?"Points = hearts left at discharge, added up over every patient (daily + practice).":"No scores yet."}
+    if(!rows.length)return;
+    const me=nick().toLowerCase();
+    box.innerHTML='<div class="gridwrap" style="margin-top:0"><table class="lbt"><thead><tr>'+head.map(h=>"<th>"+h+"</th>").join("")+"</tr></thead><tbody>"+
+      rows.map(r=>"<tr"+(String(r[1]).toLowerCase()===me?' class="me"':"")+">"+r.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join("")+"</tbody></table></div>"}
+  catch(e){note.textContent="Couldn't reach the leaderboard. Try again in a minute."}}
+function saveNick(){const v=el("nickIn").value.trim().replace(/\s+/g," ");const m=el("nickMsg");
+  if(!/^[\p{L}\p{N} ._'-]{2,20}$/u.test(v)){m.textContent="2–20 letters, numbers, spaces";return}
+  store.set("nick",v);m.textContent="SAVED";setTimeout(()=>{m.textContent=""},2000);renderScores()}
+
+// ---------- State ----------
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const dayNum=d=>Math.floor((new Date(d.getFullYear(),d.getMonth(),d.getDate())-START)/864e5);
+const gcd=(a,b)=>b?gcd(b,a%b):a;const STEP=[7,11,13,17,19,23].find(k=>gcd(k,CASES.length)===1);
+const caseForDay=n=>CASES[((n*STEP)%CASES.length+CASES.length)%CASES.length];
+const dayLabel=n=>{const d=new Date(START);d.setDate(d.getDate()+n);return d.toLocaleDateString("en-US",{month:"short",day:"numeric"})};
+const txFor=c=>TXCASE[c.id]||TX[c.ans];
+let S={mode:"practice",set:"all",queue:[],qi:0,missed:[],cur:null,shown:1,guesses:[],hearts:MAXH,phase:"dx",txOrder:[],txWrong:[],outcome:null,round:"set",day:null};
+
+function startPractice(list,label){S.mode="practice";S.day=null;S.round=label||"set";
+  const pool=list||CASES.filter(SETS.find(s=>s.k===S.set).f||(()=>true)).map(c=>c.id);
+  S.queue=shuffle(pool);S.qi=0;S.missed=[];el("caseCard").hidden=false;el("ward").hidden=false;loadCase()}
+function startDay(n){S.mode="daily";S.day=n;S.queue=[caseForDay(n).id];S.qi=0;S.missed=[];el("caseCard").hidden=false;el("ward").hidden=false;loadCase();
+  const d=store.get("daily",{})[n];if(d){Object.assign(S,{guesses:d.guesses,shown:d.shown,hearts:d.hearts,phase:"done",txWrong:d.txWrong||[],outcome:d.outcome,txOrder:d.txOrder||S.txOrder});renderAll();showResult(true)}}
+function loadCase(){S.cur=CASES.find(c=>c.id===S.queue[S.qi]);Object.assign(S,{shown:1,guesses:[],hearts:MAXH,phase:"dx",txWrong:[],outcome:null});
+  const t=txFor(S.cur);S.txOrder=shuffle([t.ok,...t.no]);
+  el("resultBox").hidden=true;el("txCard").hidden=true;el("guess").value="";el("bedName").textContent="BED "+(2+Math.floor(Math.random()*12));
+  say(pick(LINES.start));renderAll()}
+
+// ---------- Rendering ----------
+function renderAll(){drawScene();drawHearts();drawVitals();render();if(reduce||!ecgRAF){cancelAnimationFrame(ecgRAF);ecgRAF=null;ecgFrame()}}
+function render(){
+  el("mDaily").setAttribute("aria-pressed",S.mode==="daily");el("mPractice").setAttribute("aria-pressed",S.mode==="practice");
+  el("sets").hidden=S.mode!=="practice";el("shuffleBtn").hidden=S.mode!=="practice";
+  el("sets").innerHTML=SETS.map(s=>`<button class="chip" type="button" data-set="${s.k}" aria-pressed="${S.set===s.k}">${s.label} ${CASES.filter(s.f||(()=>true)).length}</button>`).join("");
+  el("sets").querySelectorAll("button").forEach(b=>b.onclick=()=>{S.set=b.dataset.set;startPractice()});
+  const c=S.cur,today=dayNum(new Date());
+  el("kick").textContent=S.mode==="daily"?((S.day===today?"DAILY PATIENT":"ARCHIVE")+" · "+dayLabel(S.day).toUpperCase()):(S.round==="misses"?"REPLAY · MISSED CASE":"PRACTICE · "+SETNAME[c.set].toUpperCase());
+  el("phaseTitle").textContent=S.phase==="dx"?"NAME THE BUG":"DX: "+ORG[c.ans].short.toUpperCase();
+  el("progress").textContent=S.mode==="daily"?"#"+(S.day+1):`${S.qi+1}/${S.queue.length}`;
+  el("cluesPill").textContent=`RESULT ${Math.min(S.shown,NCLUE)}/${NCLUE}`;
+  el("clues").innerHTML=c.clues.map((cl,i)=>{const open=i<S.shown||S.phase!=="dx";
+    return `<li class="${open?"":"locked"}${i===S.shown-1&&S.phase==="dx"&&i>0?" fresh":""}"><div class="num">${i+1}</div><div class="clue"><div class="txt">${open?esc(cl[1]):"Result not back yet"}</div></div></li>`}).join("");
+  el("guessbox").hidden=S.phase!=="dx";
+  const rows=S.guesses.filter(g=>g!=="__skip");
+  el("gridwrap").hidden=rows.length===0;
+  el("rows").innerHTML=rows.map(k=>rowHTML(k,c.ans)).join("");
+  renderTx();
+}
+function cmp(field,g,a){const gv=ORG[g][field],av=ORG[a][field];if(gv===av)return"hit";
+  if(field==="type")return GROUP[gv]===GROUP[av]?"near":"miss";
+  if(field==="cancer")return gv!=="None"&&av!=="None"?"near":"miss";
+  return (NEAR[field]||[]).some(set=>set.includes(gv)&&set.includes(av))?"near":"miss"}
+function rowHTML(g,a){const o=ORG[g];return `<tr><td class="name2">${esc(o.short)}${g===a?" ✓":""}</td>${FIELDS.map(k=>`<td class="${cmp(k,g,a)}">${esc(o[k])}</td>`).join("")}</tr>`}
+function renderTx(){const card=el("txCard");if(S.phase==="dx"){card.hidden=true;return}
+  card.hidden=false;const t=txFor(S.cur);el("txTitle").textContent="TREAT "+ORG[S.cur.ans].short.toUpperCase();
+  el("txopts").innerHTML=S.txOrder.map((o,i)=>{const bad=S.txWrong.includes(o),good=S.phase==="done"&&o===t.ok&&S.outcome==="saved";
+    return `<button type="button" data-i="${i}" class="${bad?"bad":""}${good?" good":""}" ${bad||S.phase==="done"?"disabled":""}>${esc(o)}</button>`}).join("");
+  el("txopts").querySelectorAll("button").forEach(b=>b.onclick=()=>order(S.txOrder[+b.dataset.i]))}
+
+// ---------- Diagnosis phase ----------
+const keys=Object.keys(ORG);
+function matches(q){q=q.trim().toLowerCase();const used=new Set(S.guesses);
+  return keys.filter(k=>!used.has(k)&&(!q||ORG[k].name.toLowerCase().includes(q)||ORG[k].short.toLowerCase().includes(q)||(ALIASES[k]||[]).some(a=>a.includes(q))))
+    .sort((a,b)=>ORG[a].name.localeCompare(ORG[b].name))}
+let sel=0;
+function showSugg(){const list=matches(el("guess").value);const box=el("sugg");
+  if(!list.length||document.activeElement!==el("guess")){box.hidden=true;return}
+  sel=Math.min(sel,list.length-1);
+  box.innerHTML=list.map((k,i)=>`<button type="button" role="option" data-k="${k}" class="${i===sel?"on":""}">${esc(ORG[k].name)}<small>${ORG[k].type}</small></button>`).join("");box.hidden=false;
+  box.querySelectorAll("button").forEach(b=>b.addEventListener("mousedown",e=>{e.preventDefault();submit(b.dataset.k)}));
+  const on=box.querySelector(".on");if(on)on.scrollIntoView({block:"nearest"})}
+function hurt(){S.hearts--;const w=el("ward");w.classList.remove("shake");void w.offsetWidth;w.classList.add("shake")}
+function submit(k){if(S.phase!=="dx")return;
+  if(!k){const list=matches(el("guess").value);if(!el("guess").value.trim()||!list.length){el("guess").focus();return}k=list[sel]||list[0]}
+  S.guesses.push(k);el("guess").value="";el("sugg").hidden=true;sel=0;
+  if(k===S.cur.ans){S.phase="tx";say(pick(LINES.dx));renderAll();el("txCard").scrollIntoView({behavior:reduce?"auto":"smooth",block:"nearest"});return}
+  hurt();if(S.hearts<=0){lose();return}
+  S.shown=Math.min(NCLUE,S.shown+1);say(pick(LINES.wrong));renderAll()}
+function skip(){if(S.phase!=="dx")return;S.guesses.push("__skip");hurt();if(S.hearts<=0){lose();return}
+  S.shown=Math.min(NCLUE,S.shown+1);say(pick(LINES.skip));renderAll()}
+
+// ---------- Treatment phase ----------
+function order(o){if(S.phase!=="tx")return;const t=txFor(S.cur);
+  if(o===t.ok){S.phase="done";S.outcome="saved";say(pick(LINES.saved));finish();return}
+  S.txWrong.push(o);hurt();if(S.hearts<=0){lose();return}
+  say(pick(LINES.txWrong));renderAll()}
+function lose(){S.hearts=0;S.phase="done";S.outcome="lost";say(pick(LINES.lost));finish()}
+function finish(){const used=Math.min(S.shown,NCLUE),c=S.cur;
+  const rec=store.get("rec",{});const r=rec[c.id]||{played:0,saved:0,miss:0};r.played++;
+  const miss=S.outcome!=="saved"||used>3||S.txWrong.length>0;if(S.outcome==="saved")r.saved++;if(miss)r.miss++;rec[c.id]=r;store.set("rec",rec);
+  const dist=store.get("dist",{});const key=S.outcome==="saved"?String(S.hearts):"✝";dist[key]=(dist[key]||0)+1;store.set("dist",dist);S.lastKey=key;
+  if(miss)S.missed.push(c.id);
+  if(S.mode==="daily"){const d=store.get("daily",{});d[S.day]={guesses:S.guesses,shown:S.shown,hearts:S.hearts,txWrong:S.txWrong,outcome:S.outcome,txOrder:S.txOrder};store.set("daily",d)}
+  submitScore();renderAll();showResult(false)}
+
+// ---------- Result ----------
+function squares(){const a=S.cur.ans;return S.guesses.map(g=>g==="__skip"?"⏭️":FIELDS.map(f=>({hit:"🟩",near:"🟨",miss:"⬛"})[cmp(f,g,a)]).join("")).join("\n")}
+function heartStr(){return "❤️".repeat(Math.max(0,S.hearts))+"🖤".repeat(MAXH-Math.max(0,S.hearts))}
+function shareText(){const used=Math.min(S.shown,NCLUE);
+  const head=S.mode==="daily"?`FDN2 Bugdle #${S.day+1}`:"FDN2 Bugdle · practice";
+  const tail=S.outcome==="saved"?`Dx on result ${used}/${NCLUE} · Tx ${S.txWrong.length?"after "+S.txWrong.length+" wrong":"first try"}`:"Patient lost";
+  return `${head}\n${heartStr()}\n${tail}\n${squares()}`}
+async function copy(text){const t=el("toast");try{await navigator.clipboard.writeText(text);t.textContent="COPIED"}catch(e){const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");t.textContent="COPIED"}catch(_){t.textContent="Select and copy: "+text}ta.remove()}setTimeout(()=>{t.textContent=""},2500)}
+function showResult(replay){const c=S.cur,o=ORG[c.ans],t=txFor(c),used=Math.min(S.shown,NCLUE);const box=el("resultBox");
+  const saved=S.outcome==="saved";const diagnosed=S.guesses.includes(c.ans);
+  const verdict=saved?(S.hearts===MAXH?"Flawless: no hearts lost":S.hearts>=4?"Clean save":S.hearts>=2?"Close call":"Barely made it"):(diagnosed?"Right bug, wrong orders":"Missed the diagnosis");
+  const last=S.mode==="practice"&&S.qi>=S.queue.length-1;
+  box.className="box result"+(saved?"":" lost");
+  box.innerHTML=`<h3>${saved?"DISCHARGED":"PATIENT LOST"} · ${esc(o.name)}</h3>
+   <div class="score">${verdict} · ${heartStr()} · ${diagnosed?`diagnosed on result ${used}`:"not diagnosed"} · ${SETNAME[c.set]}</div>
+   <ul>${c.learn.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
+   <div class="txnote"><b>Treatment:</b> ${esc(t.ok)} <span class="src ${t.src==="std"?"std":"lec"}">${t.src==="std"?"STANDARD":"LECTURE"}</span><br>${esc(t.why)}</div>
+   <div class="squares" aria-label="Your guess tiles">${squares().replace(/\n/g,"<br>")}</div>
+   <div class="row">${S.mode==="practice"?(last?`<button class="btn primary" id="endBtn" type="button">ROUND SUMMARY</button>`:`<button class="btn primary" id="nextBtn" type="button">NEXT PATIENT</button>`):`<button class="btn primary" id="toPractice" type="button">PRACTICE MORE</button>`}
+   <button class="btn" id="shareBtn" type="button">COPY RESULT</button><button class="btn" id="ankiBtn" type="button" title="${esc(c.anki)}">COPY ANKI SEARCH</button><span class="toast" id="toast" role="status"></span></div>`;
+  box.hidden=false;
+  el("shareBtn").onclick=()=>copy(shareText());el("ankiBtn").onclick=()=>copy(c.anki);
+  const n=el("nextBtn");if(n)n.onclick=()=>{S.qi++;loadCase();window.scrollTo({top:0,behavior:reduce?"auto":"smooth"})};
+  const e=el("endBtn");if(e)e.onclick=endRound;
+  const tp=el("toPractice");if(tp)tp.onclick=()=>startPractice();
+  renderStats();renderArchive();
+  if(!replay)box.scrollIntoView({behavior:reduce?"auto":"smooth",block:"nearest"})}
+function endRound(){const box=el("resultBox");const m=[...new Set(S.missed)];
+  box.className="box result"+(m.length?" lost":"");
+  box.innerHTML=`<h3>END OF SHIFT</h3><div class="score">${S.queue.length-m.length} of ${S.queue.length} patients saved cleanly (diagnosed within 3 results, first-try treatment)</div>
+   ${m.length?`<p style="margin:10px 0 0">Review these:</p><ul>${m.map(id=>`<li>${esc(ORG[CASES.find(c=>c.id===id).ans].name)}</li>`).join("")}</ul>`:"<p style='margin:10px 0 0'>Perfect shift.</p>"}
+   <div class="row">${m.length?`<button class="btn primary" id="replayM" type="button">REPLAY ${m.length} MISSED</button>`:""}<button class="btn" id="again" type="button">NEW SHIFT</button></div>`;
+  el("caseCard").hidden=true;el("txCard").hidden=true;el("ward").hidden=true;box.hidden=false;
+  const r=el("replayM");if(r)r.onclick=()=>startPractice(m,"misses");
+  el("again").onclick=()=>startPractice()}
+
+// ---------- Stats + archive ----------
+function streaks(){const d=store.get("daily",{});const today=dayNum(new Date());let cur=0,max=0,run=0;
+  for(let n=0;n<=today;n++){if(d[n]&&d[n].outcome==="saved"){run++;max=Math.max(max,run)}else if(n<today||d[n]){run=0}}
+  for(let n=today;n>=0;n--){if(d[n]&&d[n].outcome==="saved")cur++;else if(n===today&&!d[n])continue;else break}
+  return {cur,max}}
+function renderStats(){const rec=store.get("rec",{});const v=Object.values(rec);
+  const played=v.reduce((a,b)=>a+b.played,0),saved=v.reduce((a,b)=>a+b.saved,0);const st=streaks();
+  el("stats").innerHTML=`<div class="stat"><b>${played}</b><span>PATIENTS</span></div><div class="stat"><b>${played?Math.round(saved/played*100):0}%</b><span>SAVED</span></div><div class="stat"><b>${st.cur}</b><span>STREAK</span></div><div class="stat"><b>${st.max}</b><span>BEST</span></div>`;
+  const dist=store.get("dist",{});const kd=["6","5","4","3","2","1","✝"];const mx=Math.max(1,...kd.map(k=>dist[k]||0));
+  el("dist").innerHTML=`<div style="display:block;font:400 7px/1.6 var(--f-pix);color:var(--muted)">HEARTS LEFT AT DISCHARGE</div>`+kd.map(k=>`<div><span>${k==="✝"?"✝":k+"♥"}</span><i class="${S.phase==="done"&&S.lastKey===k?"now":""}" style="width:${Math.max(6,(dist[k]||0)/mx*100)}%">${dist[k]||0}</i></div>`).join("");
+  const weak=Object.entries(rec).filter(([,r])=>r.miss>0).sort((a,b)=>b[1].miss-a[1].miss).slice(0,6);
+  el("weak").innerHTML=weak.length?`<p class="hint" style="margin:12px 0 0">Most missed (lost, late diagnosis, or wrong first order):</p><ul class="misslist">${weak.map(([id,r])=>`<li>${esc(ORG[CASES.find(c=>c.id===id).ans].name)} · ${r.miss}×</li>`).join("")}</ul>`:""}
+function renderArchive(){const d=store.get("daily",{});const today=dayNum(new Date());let h="";
+  for(let n=today;n>=0;n--){const r=d[n];h+=`<button type="button" data-n="${n}" class="${r?(r.outcome==="saved"?"won":"lost"):""}"><b>#${n+1} · ${dayLabel(n).toUpperCase()}</b>${r?(r.outcome==="saved"?"Discharged":"Lost"):"Not seen"}</button>`}
+  el("arch").innerHTML=h;el("arch").querySelectorAll("button").forEach(b=>b.onclick=()=>{togglePanel(null);startDay(+b.dataset.n);window.scrollTo({top:0})})}
+function togglePanel(id){[["pHelp","bHelp"],["pStats","bStats"],["pArch","bArch"],["pScores","bScores"]].forEach(([p,b])=>{const on=p===id&&el(p).hidden;el(p).hidden=!on;el(b).setAttribute("aria-pressed",on)})}
+
+// ---------- Wiring ----------
+el("bHelp").onclick=()=>togglePanel("pHelp");
+el("bStats").onclick=()=>{renderStats();togglePanel("pStats")};
+el("bArch").onclick=()=>{renderArchive();togglePanel("pArch")};
+el("bScores").onclick=()=>{togglePanel("pScores");if(!el("pScores").hidden)renderScores()};
+el("lbt_today").onclick=()=>{lbTab="today";renderScores()};
+el("lbt_all").onclick=()=>{lbTab="all";renderScores()};
+el("nickSave").onclick=saveNick;
+el("nickIn").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();saveNick()}});
+el("guess").addEventListener("input",()=>{sel=0;showSugg()});
+el("guess").addEventListener("focus",showSugg);
+el("guess").addEventListener("blur",()=>setTimeout(()=>el("sugg").hidden=true,120));
+el("guess").addEventListener("keydown",e=>{const n=matches(el("guess").value).length;
+  if(e.key==="ArrowDown"){e.preventDefault();sel=Math.min(n-1,sel+1);showSugg()}
+  else if(e.key==="ArrowUp"){e.preventDefault();sel=Math.max(0,sel-1);showSugg()}
+  else if(e.key==="Enter"){e.preventDefault();submit()}
+  else if(e.key==="Escape"){el("sugg").hidden=true}});
+el("go").addEventListener("click",()=>submit());
+el("skip").addEventListener("click",skip);
+el("mDaily").addEventListener("click",()=>startDay(dayNum(new Date())));
+el("mPractice").addEventListener("click",()=>startPractice());
+el("shuffleBtn").addEventListener("click",()=>{if(S.round==="misses")startPractice(S.queue.slice(),"misses");else startPractice();say("Fresh shuffle. New admit in bed "+el("bedName").textContent.replace("BED ","")+".");window.scrollTo({top:0,behavior:reduce?"auto":"smooth"})});
+let armed=null;el("resetStats").addEventListener("click",e=>{const b=e.currentTarget;
+  if(armed){clearTimeout(armed);armed=null;["rec","dist","daily"].forEach(k=>store.set(k,{}));b.textContent="RESET STATS";renderStats();renderArchive();return}
+  b.textContent="CLICK AGAIN TO RESET";armed=setTimeout(()=>{armed=null;b.textContent="RESET STATS"},3000)});
+let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(drawScene,120)});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{});
+renderStats();
+startDay(dayNum(new Date()));
+})();
+</script>
+<p class="foot">Unofficial study game made from FDN2 lecture and lab notes. When it disagrees with your notes, your notes win.</p>
+</body>
+</html>
