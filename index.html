@@ -55,7 +55,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-
 .casehead{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .kick{font:400 8px/1.6 var(--f-pix);color:var(--accent)}
 .casehead h2{font:400 12px/1.5 var(--f-pix);margin:4px 0 0}
-.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .pill{font:400 17px/1 var(--f-mon);padding:3px 8px;background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
 ol.clues{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 ol.clues li{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start}
@@ -152,7 +152,7 @@ table.lbt tr.me td{background:#16301f}
       <li>Open <b>SCORES</b> and save a nickname to post to the class leaderboard: today's daily patient and an all-time points board.</li>
       <li>Treatments marked <span class="src lec">LECTURE</span> come from your lecture or lab. <span class="src std">STANDARD</span> means your sources didn't name a drug, so the answer is standard first-line care. Check those against the lecture slides.</li>
       <li>Covers every infectious organism in FDN2 weeks 1–7: Oral &amp; Stomach Infections, Intestinal Infections 1–3, Liver Infections &amp; Hepatitis, the food poisoning lecture, and Micro Labs 4 and 5.</li>
-      <li><b>Daily patient</b> keeps a streak. <b>Practice</b> runs a whole set and then replays your misses. <b>Archive</b> replays earlier daily patients.</li>
+      <li><b>Daily patient</b> keeps a streak. <b>Practice</b> deals every case in random order (SHUFFLE redeals) and then replays your misses. <b>Archive</b> replays earlier daily patients.</li>
     </ul>
   </section>
 
@@ -184,8 +184,6 @@ table.lbt tr.me td{background:#16301f}
       <button class="chip" id="mDaily" type="button">DAILY PATIENT</button>
       <button class="chip" id="mPractice" type="button">PRACTICE</button>
     </div>
-    <div class="chips" role="group" aria-label="Practice set" id="sets"></div>
-    <button class="chip" id="shuffleBtn" type="button" title="Redeal this set in a new random order">⇄ SHUFFLE</button>
   </div>
 
   <section class="box ward" id="ward" aria-label="Ward">
@@ -203,7 +201,7 @@ table.lbt tr.me td{background:#16301f}
   <section class="box" id="caseCard">
     <div class="casehead">
       <div><div class="kick" id="kick">CASE</div><h2 id="phaseTitle">NAME THE BUG</h2></div>
-      <div class="pills"><span class="pill" id="progress"></span><span class="pill" id="cluesPill"></span><span class="sync" id="sync" hidden>● SAVED</span></div>
+      <div class="pills"><button class="chip" id="shuffleBtn" type="button" title="Redeal all cases in a new random order">⇄ SHUFFLE</button><span class="pill" id="progress"></span><span class="pill" id="cluesPill"></span><span class="sync" id="sync" hidden>● SAVED</span></div>
     </div>
     <ol class="clues" id="clues"></ol>
     <div class="guessbox" id="guessbox">
@@ -1245,11 +1243,9 @@ function loadCase(){S.cur=CASES.find(c=>c.id===S.queue[S.qi]);Object.assign(S,{s
 function renderAll(){drawScene();drawHearts();drawVitals();render();if(reduce||!ecgRAF){cancelAnimationFrame(ecgRAF);ecgRAF=null;ecgFrame()}}
 function render(){
   el("mDaily").setAttribute("aria-pressed",S.mode==="daily");el("mPractice").setAttribute("aria-pressed",S.mode==="practice");
-  el("sets").hidden=S.mode!=="practice";el("shuffleBtn").hidden=S.mode!=="practice";
-  el("sets").innerHTML=SETS.map(s=>`<button class="chip" type="button" data-set="${s.k}" aria-pressed="${S.set===s.k}">${s.label} ${CASES.filter(s.f||(()=>true)).length}</button>`).join("");
-  el("sets").querySelectorAll("button").forEach(b=>b.onclick=()=>{S.set=b.dataset.set;startPractice()});
+  el("shuffleBtn").hidden=S.mode!=="practice";
   const c=S.cur,today=dayNum(new Date());
-  el("kick").textContent=S.mode==="daily"?((S.day===today?"DAILY PATIENT":"ARCHIVE")+" · "+dayLabel(S.day).toUpperCase()):(S.round==="misses"?"REPLAY · MISSED CASE":"PRACTICE · "+SETNAME[c.set].toUpperCase());
+  el("kick").textContent=S.mode==="daily"?((S.day===today?"DAILY PATIENT":"ARCHIVE")+" · "+dayLabel(S.day).toUpperCase()):(S.round==="misses"?"REPLAY · MISSED CASE":"PRACTICE");
   el("phaseTitle").textContent=S.phase==="dx"?"NAME THE BUG":"DX: "+ORG[c.ans].short.toUpperCase();
   el("progress").textContent=S.mode==="daily"?"#"+(S.day+1):`${S.qi+1}/${S.queue.length}`;
   el("cluesPill").textContent=`RESULT ${Math.min(S.shown,NCLUE)}/${NCLUE}`;
