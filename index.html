@@ -197,6 +197,9 @@ table.lbt tr.me td{background:#16301f}
       <button class="chip" id="mDaily" type="button">DAILY PATIENT</button>
       <button class="chip" id="mPractice" type="button">PRACTICE</button>
     </div>
+    <div class="chips" role="group" aria-label="Bug pool">
+      <button class="chip" id="mQ5" hidden type="button" aria-pressed="false" title="Practice only the Quiz 5 bugs: Liver Infections, Intestinal Infections 3, plus Toxoplasma">QUIZ 5 ONLY</button>
+    </div>
   </div>
 
   <section class="box ward" id="ward" aria-label="Ward">
@@ -1095,6 +1098,35 @@ CASES.push(C("anc","ANC","ii3",L44,[
   ["Classic hook","It's the Old World hookworm."]],
   ["Old World (Africa, Asia, Europe) hookworm = Ancylostoma duodenale; New World / southeastern US = Necator americanus.","Both: skin penetration from fecally contaminated soil, iron-deficiency anemia; albendazole, mebendazole or pyrantel pamoate."]));
 Object.assign(TX,{ANC:T("Albendazole or mebendazole (or pyrantel pamoate)",["Praziquantel","Metronidazole","Vitamin B12 injections"],"Hookworm treatment per the lecture. B12 is the fish-tapeworm trap; this anemia is iron deficiency.","lec")});
+// ---------- Foodborne parasites added 2026-12-02 (Sharip list; board-level facts) ----------
+Object.assign(ORG,{
+  TRC:O("Trichinella spiralis","Trichinella","Roundworm","Round worm","Food-borne","Muscle","Chronic (years)","None","No"),
+  CYC:O("Cyclospora cayetanensis","Cyclospora","Protozoan","Intracellular protozoan","Food-borne","Gut","Can go chronic","None","No")
+});
+Object.assign(ALIASES,{TRC:["trichinella","spiralis","trichinosis","trichinellosis","pork roundworm"],CYC:["cyclospora","cayetanensis"]});
+NEAR.site.push(["Muscle","Whole body","Brain / tissue"]);
+CASES.push(
+ C("trc","TRC","food","\"Trichinella\"",[
+  ["Chief complaint","A 38-year-old man comes in with a week of aching muscles and puffy eyes."],
+  ["History","Three weeks ago he ate homemade sausage from a wild boar he shot, and two hunting partners who shared it are sick too. A week before the aches he had a few days of diarrhea and belly cramps."],
+  ["Exam & labs","Exam shows swelling around both eyes and splinter hemorrhages under his nails; labs show marked eosinophilia and a high CK."],
+  ["Biopsy","A thigh-muscle biopsy shows coiled larvae inside muscle cells, each walled off in a cyst."],
+  ["Life cycle","It's a roundworm: adults live briefly in the small intestine, and their larvae travel through the blood to striated muscle."],
+  ["Classic hook","Thorough cooking of pork and game meat prevents it; it's the nematode that encysts in skeletal muscle."]],
+  ["Undercooked pork or wild game (bear, boar, walrus) + myalgia, periorbital edema, eosinophilia, high CK = Trichinella spiralis; larvae encyst in striated muscle.", "Treated with albendazole (steroids if severe); cooking meat thoroughly prevents it. Board-level facts: your lectures only list it as a foodborne parasite (Sharip)."]),
+ C("cyc","CYC","food","\"Cyclospora\"",[
+  ["Chief complaint","A 34-year-old woman comes in with three weeks of watery diarrhea that keeps going away and coming back."],
+  ["History","She is one of several guests who got sick after a summer wedding buffet that served raspberries imported from Central America. She is exhausted and bloated, has no appetite, and has lost 4 kg."],
+  ["Spread","She has a normal immune system, and no one at home who skipped the buffet has gotten sick."],
+  ["Micro","A modified acid-fast stain of her stool shows round oocysts about 8–10 µm across, roughly twice the size of the pool-outbreak parasite's."],
+  ["Lab clue","The oocysts glow blue under UV light and must mature for days to weeks outside the body before they can infect anyone."],
+  ["Classic hook","It's an apicomplexan protozoan spread on imported fresh produce, and it's easily mistaken for Cryptosporidium."]],
+  ["Imported fresh produce (raspberries, basil, cilantro, lettuce) + long, relapsing watery diarrhea + acid-fast oocysts about twice the size of Cryptosporidium = Cyclospora cayetanensis.", "Spread only by humans, and oocysts must mature outside the body, so it doesn't pass directly person to person (lecture). Treated with TMP-SMX (board-level, not in lecture)."])
+);
+Object.assign(TX,{
+  TRC:T("Albendazole (add steroids if severe)",["Praziquantel","Pyrimethamine plus sulfadiazine","Metronidazole"],"Not in your lectures: albendazole or mebendazole is standard, with steroids for severe myositis. Praziquantel is the tapeworm trap.","std"),
+  CYC:T("TMP-SMX",["Supportive care with oral fluids","Metronidazole","Albendazole"],"Not in your lectures: TMP-SMX is standard. Supportive care alone is the Cryptosporidium trap.","std")
+});
 const SETS=[{k:"all",label:"ALL"},{k:"oral",label:"ORAL & STOMACH",f:c=>c.set==="oral"},{k:"ii1",label:"INTESTINAL 1",f:c=>c.set==="ii1"},{k:"ii2",label:"INTESTINAL 2",f:c=>c.set==="ii2"},{k:"ii3",label:"PARASITES",f:c=>c.set==="ii3"},{k:"wk6",label:"LIVER + LAB 4",f:c=>c.set==="liver"||c.set==="lab4"},{k:"wk7",label:"WEEK 7",f:c=>c.set==="lab5"||c.set==="food"}];
 const SETNAME={oral:"Oral & Stomach Infections",ii1:"Intestinal Infections 1",ii2:"Intestinal Infections 2",ii3:"Intestinal Infections 3 (Parasites)",liver:"Liver Infections & Hepatitis",lab4:"Micro Lab 4",lab5:"Micro Lab 5",food:"Food poisoning lecture"};
 const NCLUE=6, MAXH=6, START=new Date(2026,10,26);
@@ -1287,6 +1319,8 @@ const dayLabel=n=>{const d=new Date(START);d.setDate(d.getDate()+n);return d.toL
 const txFor=c=>TXCASE[c.id]||TX[c.ans];
 let S={mode:"practice",set:"all",queue:[],qi:0,missed:[],cur:null,shown:1,guesses:[],hearts:MAXH,phase:"dx",txOrder:[],txWrong:[],outcome:null,round:"set",day:null};
 
+const Q5=new Set(["HAV","HBV","HCV","HDV","HEV","YFV","ECO","KPN","CLO","FAS","FGI","SCH","SJA","EGR","EMU","LDO","TOX","EHI","GIA","CRY","ENT","ASC","HOOK","ANC","STR","TRI","TXC","TCA","TSA","TSO","DLA","FBU","CYC","TRC"]);
+S.q5=false;
 function startPractice(list,label){S.mode="practice";S.day=null;S.round=label||"set";
   const done=new Set(store.get("pdone_"+dayNum(new Date()),[]));
   const pool=list||CASES.map(c=>c.id).filter(id=>!done.has(id));
@@ -1302,10 +1336,10 @@ function loadCase(){S.cur=CASES.find(c=>c.id===S.queue[S.qi]);Object.assign(S,{s
 // ---------- Rendering ----------
 function renderAll(){drawScene();drawHearts();drawVitals();render();if(reduce||!ecgRAF){cancelAnimationFrame(ecgRAF);ecgRAF=null;ecgFrame()}}
 function render(){
-  el("mDaily").setAttribute("aria-pressed",S.mode==="daily");el("mPractice").setAttribute("aria-pressed",S.mode==="practice");
+  el("mDaily").setAttribute("aria-pressed",S.mode==="daily");el("mPractice").setAttribute("aria-pressed",S.mode==="practice");el("mQ5").setAttribute("aria-pressed",S.q5);
   el("shuffleBtn").hidden=S.mode!=="practice";
   const c=S.cur,today=dayNum(new Date());
-  el("kick").textContent=S.mode==="daily"?((S.day===today?"DAILY PATIENT":"ARCHIVE")+" · "+dayLabel(S.day).toUpperCase()):(S.round==="misses"?"REPLAY · MISSED CASE":"PRACTICE");
+  el("kick").textContent=S.mode==="daily"?((S.day===today?"DAILY PATIENT":"ARCHIVE")+" · "+dayLabel(S.day).toUpperCase()):(S.round==="misses"?"REPLAY · MISSED CASE":S.q5?"PRACTICE · QUIZ 5":"PRACTICE");
   el("phaseTitle").textContent=S.phase==="dx"?"NAME THE BUG":"DX: "+ORG[c.ans].short.toUpperCase();
   el("progress").textContent=S.mode==="daily"?"#"+(S.day+1):`${S.qi+1}/${S.queue.length}`;
   el("cluesPill").textContent=`RESULT ${Math.min(S.shown,NCLUE)}/${NCLUE}`;
@@ -1440,6 +1474,7 @@ el("go").addEventListener("click",()=>submit());
 el("skip").addEventListener("click",skip);
 el("mDaily").addEventListener("click",()=>openDay(dayNum(new Date())));
 el("mPractice").addEventListener("click",()=>openPractice());
+el("mQ5").addEventListener("click",()=>{S.q5=!S.q5;store.set("q5",S.q5);startPractice();say(S.q5?"Quiz 5 ward only: "+S.queue.length+" cases.":"All "+S.queue.length+" cases back on the ward.")});
 el("shuffleBtn").addEventListener("click",()=>{openPractice();say("Fresh shuffle. New admit in bed "+el("bedName").textContent.replace("BED ","")+".");window.scrollTo({top:0,behavior:reduce?"auto":"smooth"})});
 let armed=null;el("resetStats").addEventListener("click",e=>{const b=e.currentTarget;
   if(armed){clearTimeout(armed);armed=null;["rec","dist","daily"].forEach(k=>store.set(k,{}));b.textContent="RESET STATS";renderStats();renderArchive();return}
